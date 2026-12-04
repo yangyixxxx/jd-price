@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "reportType": "脱敏技术执行报告，不含原始业务整表",
+  "taskId": "JD-20261105013256-1aab",
+  "createdAt": "2026-11-05T01:32:56.480Z",
+  "updatedAt": "2026-11-05T01:36:48.109Z",
+  "generatedAt": "2026-11-05T01:37:03.773Z",
+  "actionId": "tools.jd.justoneapi.x.jd-get-item-detail-v3",
+  "state": "stopped",
+  "totalRows": 6,
+  "statusCounts": {
+    "review": 2,
+    "todo": 2,
+    "failed": 2
+  },
+  "screenshotCapability": "未提供",
+  "limitations": [
+    "逐项授权，不支持无人值守批量",
+    "字段语义须核验；待核实不能冒充准确性达标",
+    "结果另存，不覆盖源文件"
+  ],
+  "attempts": [
+    {
+      "rowNumber": 2,
+      "requestId": "4efaa207-8ca2-4058-81e6-31dfbf414436",
+      "phase": "received",
+      "startedAt": "2026-11-05T01:33:03.529Z",
+      "completedAt": "2026-11-05T01:33:24.192Z",
+      "estimatedCredits": 110.7,
+      "credits": 110.7,
+      "reused": false,
+      "uncertain": false,
+      "evidencePath": "tasks/JD-20261105013256-1aab/raw_responses/4efaa207-8ca2-4058-81e6-31dfbf414436.json"
+    },
+    {
+      "rowNumber": 3,
+      "requestId": "4efaa207-8ca2-4058-81e6-31dfbf414436",
+      "phase": "received",
+      "startedAt": "2026-11-05T01:33:03.529Z",
+      "completedAt": "2026-11-05T01:33:24.192Z",
+      "estimatedCredits": 110.7,
+      "reused": true,
+      "uncertain": false,
+      "evidencePath": "tasks/JD-20261105013256-1aab/raw_responses/4efaa207-8ca2-4058-81e6-31dfbf414436.json"
+    }
+  ]
+}

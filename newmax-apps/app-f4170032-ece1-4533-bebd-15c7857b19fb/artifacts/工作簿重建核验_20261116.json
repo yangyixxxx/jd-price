@@ -1,0 +1,50 @@
+{
+  "checkedAt": "2026-11-16T07:57:05.635Z",
+  "reader": "fs.readFile -> XLSX.read(buffer, {type:buffer}); ExcelJS.xlsx.load(buffer)",
+  "runtime": {
+    "namespaceRead": "function",
+    "namespaceReadFile": "function"
+  },
+  "taskId": "JD-20261116073644-3813",
+  "files": [
+    {
+      "name": "京东查价输入模板.xlsx",
+      "bytes": 16381,
+      "sha256": "51e297136e045c2ab9d02a8632e253814286f8f793a5bef724c598277bb2dbfb",
+      "worksheets": [
+        "商品表"
+      ],
+      "dataRows": 1,
+      "excelJSDataRows": 1,
+      "sampleCode": "000001",
+      "passed": true
+    },
+    {
+      "name": "京东最新连接器_20261116_真实UI结果.xlsx",
+      "bytes": 8263,
+      "sha256": "ebaa9e57dc6808fb3fd9c81a903ee2a9bb6b8c11d1b00bf2516e983e1439a80a",
+      "worksheets": [
+        "商品表",
+        "说明"
+      ],
+      "dataRows": 6,
+      "excelJSDataRows": 6,
+      "sampleCode": "000001",
+      "passed": true
+    }
+  ],
+  "csv": {
+    "name": "京东最新连接器_20261116_结果核验.csv",
+    "dataRows": 6,
+    "bytes": 2045
+  },
+  "api": {
+    "recovered": true,
+    "itemId": "2919299",
+    "originalCandidate": "22",
+    "isSelfPresent": false,
+    "requestId": "6cb4b79f-b4c7-44ea-b8bd-290f87ec10d4",
+    "actualCredits": 110.7,
+    "newCalls": 0
+  }
+}

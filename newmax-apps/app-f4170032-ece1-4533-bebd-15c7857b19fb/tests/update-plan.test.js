@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import {ACTION,plannedRows,validatePlan,scheduleNext,isUpdateDue,precheck} from '../src/core.js';
+import {draftScope} from '../src/plan-form.js';
+import {exportWorkbook,readWorkbook} from '../src/workbook.js';
+const rows=[3,4,5,6,7,8].map((rowNumber,i)=>({rowNumber,id:`r${rowNumber}`,sku:i===1?'':`${i}`,status:i===2?'skipped':'todo',normalizedUrl:i<4?'dup':String(i),attempts:[]}));
+const rule={mode:'batch',batchSize:3,batchIndex:0};
+test('按可查行稳定分批，末批不足时保留；重复链接按行分配',()=>{assert.deepEqual(plannedRows(rows,rule).map(x=>x.rowNumber),[3,6,7]);assert.deepEqual(plannedRows(rows,{...rule,batchIndex:1}).map(x=>x.rowNumber),[8]);assert.equal(plannedRows(rows,rule,true).length,4);assert.equal(draftScope(rows,rule,2).estimate,'4.00 N币');});
+test('范围包含端点；拒绝表头、越界、倒序、小数、空范围及无效批量',()=>{const range=(startRow,endRow)=>({mode:'range',startRow,endRow});assert.deepEqual(plannedRows(rows,range(6,7)).map(x=>x.rowNumber),[6,7]);for(const [a,b] of [[2,3],[3,9],[8,6],[4,5],['',6],[3.5,8]])assert.ok(validatePlan(rows,range(a,b)));for(const batchSize of [0,'',5001,1.5])assert.ok(validatePlan(rows,{...rule,batchSize}));assert.equal(validatePlan(rows,range(8,8)),'');});
+test('频率按本地日历计算，月末不跳月；手动不产生到期日',()=>{const d=new Date(2027,0,31,10);assert.equal(scheduleNext(d,'manual'),null);const m=new Date(scheduleNext(d,'monthly'));assert.deepEqual([m.getMonth(),m.getDate(),m.getHours()],[1,28,10]);assert.equal(new Date(scheduleNext(d,'weekly')).getDate(),7);const nextDueAt=scheduleNext(d,'daily');assert.equal(isUpdateDue({nextDueAt},d),false);assert.equal(isUpdateDue({nextDueAt},nextDueAt),true);});
+test('有前导空行的工作簿：按原始行定位；另存不修改范围外历史结果',async()=>{const w=new ExcelJS.Workbook(),s=w.addWorksheet('商品');s.getRow(3).values=['链接','处理状态'];for(const n of [4,5,6])s.getRow(n).values=[`https://item.jd.com/${n}.html`,'原有记录'];const src=await w.xlsx.writeBuffer();const matrix=readWorkbook(src).matrices['商品'];assert.equal(matrix[2][0],'链接');const task={rows:precheck(matrix,3,{link:0}).rows,id:'TEST',sheet:'商品',headerRow:3,extension:'xlsx',actionId:ACTION,updateRule:{mode:'range',startRow:5,endRow:5}};const result=new ExcelJS.Workbook();await result.xlsx.load(await exportWorkbook(task,src));const sh=result.getWorksheet(1);assert.deepEqual([4,5,6].map(n=>sh.getCell(n,2).value),['原有记录','未处理','原有记录']);});

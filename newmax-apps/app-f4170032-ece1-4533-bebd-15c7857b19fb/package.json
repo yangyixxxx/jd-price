@@ -1,0 +1,15 @@
+{
+  "name": "jd-price-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --format=iife --platform=browser --target=chrome120 --outfile=src/bundle.js --minify --legal-comments=eof",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {"esbuild": "0.25.12"}
+}

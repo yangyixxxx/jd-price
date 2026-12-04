@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "app-f4170032-ece1-4533-bebd-15c7857b19fb",
+  "name": "京东查价工作台",
+  "icon": "symbol:price_check:forest",
+  "version": "0.0.1",
+  "description": "通过八爪鱼按 SKU 查询京东划线价和店铺类型，导入 Excel，保留查询记录并另存结果。",
+  "standard": {
+    "id": "newmax.local-app",
+    "version": "2026.09",
+    "runtimeApi": "^1.0.0",
+    "compatibility": "semver"
+  },
+  "builder": {
+    "status": "needs-review",
+    "currentPhase": "validate",
+    "requirements": [
+      "依据本轮RPA京东查价V3附件优化，移除截图；保留独立窗口及既有品牌和数据。",
+      "适配11.23爬价测试.xlsx：RZ码映射为业务编码，优先选择含商品链接的工作表；不从无链接页猜测SKU。",
+      "任务创建时按全量、分批或原始行号范围设置更新计划和应用内提醒频率。",
+      "读取xlsx/xls，按原始行预检与映射，保留无效和重复SKU业务行。",
+      "新任务使用八爪鱼京东划线价 tools.jd.item_origin_price，通过宿主逐项授权，不自动重试或回退。",
+      "现价原值按匹配SKU独立展示导出，保留旧V3历史；不据现价推断划线价或自营。",
+      "持久保存任务与费用证据，结果另存，不覆盖源文件；明确批量与准确性缺口。"
+    ],
+    "assumptions": [
+      "新任务切换为八爪鱼，旧现价和详情任务保留历史；保留独立窗口，不采集商品截图。",
+      "上游资料未确认现价单位；原值以文本存储，不作币种和单位推断。"
+    ],
+    "acceptanceCriteria": [
+      "可导入xlsx/xls并保留原始行、工作表、编码、无效链接和重复SKU；自动映射上传表RZ码/商品名称/商品规格/链接，并默认选择首个含链接列的工作表；新模板不含截图列。",
+      "导入可配置三种更新范围及提醒频率；任务保留配置，范围外行不可提交查询。",
+      "任务可保存、筛选、暂停继续停止；重载不发起查询，等待授权不算已提交。",
+      "八爪鱼通过真实UI逐项授权取得响应，保存run_id并可免费取回未完成采集，保留requestId和可得的实际费用；同任务同动作匹配响应可复用，未知提交不重试。",
+      "新任务提取划线价与明确的店铺类型，旧现价原值按SKU匹配，单位不明不换算；不将现价认作划线价或店铺类型，历史V3数据不混用。",
+      "可另存非空xlsx和执行报告，结果独立列、保留原表和原行，不覆盖原文件。",
+      "实际窗口的导入、结果、详情可操作且无截图要求；760px最小窗口主要操作可用，无整页横向裁切。"
+    ],
+    "buildTrace": []
+  },
+  "runtime": "^1.0.0",
+  "entry": {
+    "frontend": "src/index.html"
+  },
+  "permissions": [
+    "data.kv",
+    "files.appData",
+    "connectors.managed"
+  ],
+  "requiredCapabilities": [
+    "data.kv",
+    "files.appData",
+    "connectors"
+  ],
+  "shortcuts": [
+    {
+      "surface": "newmax.sidebar",
+      "title": "京东查价工作台",
+      "icon": "symbol:price_check:forest"
+    }
+  ],
+  "createdAt": "2026-11-05T01:20:08.647Z",
+  "updatedAt": "2026-11-26T03:18:51.110Z"
+}

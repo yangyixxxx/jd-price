@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>京东查价工作台</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<div class="shell">
+  <aside class="sidebar"><div class="brand"><span class="brand-icon" id="brandIcon">¥</span><div><strong id="brandName">京东查价工作台</strong><span>PRICE WORKBENCH</span></div></div><div class="workspace-label">工作空间</div><nav aria-label="主导航"><button data-nav="work" class="nav active"><span>▦</span>查价任务</button><button data-nav="history" class="nav"><span>◷</span>历史记录 <b id="taskCount">0</b></button><button data-nav="settings" class="nav"><span>⚙</span>接入与说明</button></nav><div class="sidebar-note"><i></i> 数据保存在本机<small>验证版 · 逐项授权<br>不自动发起收费请求</small></div></aside>
+  <main><header class="topbar"><span id="breadcrumb">工作空间 / 查价任务</span><div class="top-actions"><span class="local-pill">本地验证版</span><button data-action="new" class="primary small">＋ 新建任务</button></div></header><div id="notice" role="status" aria-live="polite"></div><div id="content" class="content"><p>正在读取本地任务…</p></div><footer><span>源文件只读 · 查询数据仅发送商品 ID</span></footer></main>
+</div>
+<dialog id="modal"><div id="modalContent"></div></dialog>
+<script src="bundle.js"></script>
+</body></html>

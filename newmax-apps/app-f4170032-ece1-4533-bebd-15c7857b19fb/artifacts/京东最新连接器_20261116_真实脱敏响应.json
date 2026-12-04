@@ -1,0 +1,248 @@
+{
+  "id": "r2",
+  "rowNumber": 2,
+  "code": "000001",
+  "name": "京东样例 · 待真实查询",
+  "spec": "",
+  "original": "https://item.jd.com/2919299.html",
+  "sku": "2919299",
+  "normalizedUrl": "https://item.jd.com/2919299.html",
+  "health": false,
+  "status": "review",
+  "note": "已核对响应 SKU；未提供明确自营字段；price / orginal_price / promotion_price 的价格口径与币种未获确认，价格留空；真实页面截图未提供",
+  "attempts": [
+    {
+      "requestId": "6cb4b79f-b4c7-44ea-b8bd-290f87ec10d4",
+      "phase": "received",
+      "actionId": "tools.jd.justoneapi.x.jd-get-item-detail-v3",
+      "itemId": "2919299",
+      "startedAt": "2026-11-16T07:37:07.009Z",
+      "estimatedCredits": 110.7,
+      "uncertain": false,
+      "completedAt": "2026-11-16T07:38:57.782Z",
+      "reply": {
+        "ok": true,
+        "requestId": "6cb4b79f-b4c7-44ea-b8bd-290f87ec10d4",
+        "data": {
+          "code": 0,
+          "data": {
+            "_ddf": "szx",
+            "brand": "同仁堂（TRT）",
+            "brandId": "17076",
+            "cid": "52250",
+            "desc": "<img class=\"shop-editor-floor id-XYNxwLszw_nGmtIV5sn_S\" floor-id=\"id-XYNxwLszw_nGmtIV5sn_S\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/553587/19/9689/167532/6aeaa24bF8acde93d/00833203206e05f0.jpg\" style=\"max-width:100%\"/><img class=\"shop-editor-floor id-HPbDKK6KOV2kcMyyV26y5\" floor-id=\"id-HPbDKK6KOV2kcMyyV26y5\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/562135/13/4351/104604/6aeaa700Fec2e01bc/00833203209b153a.jpg\" style=\"max-width:100%\"/><img class=\"shop-editor-floor id-wRgc9qeayq9-OmYs5iI7U\" floor-id=\"id-wRgc9qeayq9-OmYs5iI7U\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/567856/8/4966/98786/6aeaa4c2F1031711a/00833203200cf9b8.jpg\" style=\"max-width:100%\"/><img class=\"shop-editor-floor id-N66-5UZkG8RQJltbN6aDy\" floor-id=\"id-N66-5UZkG8RQJltbN6aDy\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/551524/13/10693/57615/6aeaa4c1Fde13ebff/0083320320146264.jpg\" style=\"max-width:100%\"/><img class=\"shop-editor-floor id-Ll01YcflNy3qLOqm2R3fi\" floor-id=\"id-Ll01YcflNy3qLOqm2R3fi\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/551858/5/11570/49759/6aeaa4dbF974f59c3/0083320320f3d697.jpg\" style=\"max-width:100%\"/><img class=\"shop-editor-floor id-zPXr4ypKUh41CosoUlImT\" floor-id=\"id-zPXr4ypKUh41CosoUlImT\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/575931/24/56/74594/6aeaa4c0F2dc4a90b/008332032065aa40.jpg\" style=\"max-width:100%\"/><img class=\"shop-editor-floor id-YhX7eK2MkLPLvQkS-Qsj6\" floor-id=\"id-YhX7eK2MkLPLvQkS-Qsj6\" src=\"//img10.360buyimg.com/imgzone/jfs/t1/571604/40/2758/269592/6aeadad7Fc3c2c180/0083320320e25418.jpg\" style=\"max-width:100%\"/>",
+            "desc_img": [
+              "//img10.360buyimg.com/imgzone/jfs/t1/553587/19/9689/167532/6aeaa24bF8acde93d/00833203206e05f0.jpg",
+              "//img10.360buyimg.com/imgzone/jfs/t1/562135/13/4351/104604/6aeaa700Fec2e01bc/00833203209b153a.jpg",
+              "//img10.360buyimg.com/imgzone/jfs/t1/567856/8/4966/98786/6aeaa4c2F1031711a/00833203200cf9b8.jpg",
+              "//img10.360buyimg.com/imgzone/jfs/t1/551524/13/10693/57615/6aeaa4c1Fde13ebff/0083320320146264.jpg",
+              "//img10.360buyimg.com/imgzone/jfs/t1/551858/5/11570/49759/6aeaa4dbF974f59c3/0083320320f3d697.jpg",
+              "//img10.360buyimg.com/imgzone/jfs/t1/575931/24/56/74594/6aeaa4c0F2dc4a90b/008332032065aa40.jpg",
+              "//img10.360buyimg.com/imgzone/jfs/t1/571604/40/2758/269592/6aeadad7Fc3c2c180/0083320320e25418.jpg"
+            ],
+            "desc_short": "温补肾阳|用于肾阳不足",
+            "detail_url": "https://item.jd.com/2919299.html#crumb-wrap",
+            "ems_fee": "",
+            "express_fee": "",
+            "is_promotion": "",
+            "item_imgs": {
+              "item_img": [
+                {
+                  "url": "//img13.360buyimg.com/n1/jfs/t1/428620/21/1289/125265/69f0a00dF909bc2c9/0083320320cfbd3d.jpg"
+                },
+                {
+                  "url": "//img13.360buyimg.com/n1/jfs/t1/553587/19/9689/167532/6aeaa24bF8acde93d/00833203206e05f0.jpg"
+                },
+                {
+                  "url": "//img13.360buyimg.com/n1/jfs/t1/301441/23/6492/74526/68245d2dF7cb1f91e/1b69e91e0208545d.jpg"
+                }
+              ]
+            },
+            "item_weight": "0.100",
+            "location": "中国大陆",
+            "min_num": 0,
+            "nick": "京东大药房",
+            "num": 33,
+            "num_iid": "2919299",
+            "orginal_price": "22",
+            "pic_url": "//img13.360buyimg.com/n1/jfs/t1/428620/21/1289/125265/69f0a00dF909bc2c9/0083320320cfbd3d.jpg",
+            "post_fee": "",
+            "price": "22",
+            "promotion_price": "22",
+            "prop_imgs": {
+              "prop_img": [
+                {
+                  "properties": "0:0",
+                  "url": "//img13.360buyimg.com/n1/jfs/t1/543774/3/5845/139853/6aceebceFbb7253ab/0083320320f38bf7.png"
+                },
+                {
+                  "properties": "0:1",
+                  "url": "//img13.360buyimg.com/n1/jfs/t1/428620/21/1289/125265/69f0a00dF909bc2c9/0083320320cfbd3d.jpg"
+                }
+              ]
+            },
+            "property_alias": "0:0:5盒【热销疗程装】;0:1:桂附地黄丸（水蜜丸）360丸;",
+            "props": [
+              {
+                "name": "药品通用名",
+                "value": "桂附地黄丸"
+              },
+              {
+                "name": "适用症/功能主治",
+                "value": "本品用于肾阳不足，腰膝痿冷，小便不利或反多，痰饮喘咳。"
+              },
+              {
+                "name": "生产企业",
+                "value": "北京同仁堂科技发展股份有限公司制药厂"
+              },
+              {
+                "name": "使用剂量",
+                "value": "详见说明书"
+              },
+              {
+                "name": "储存条件",
+                "value": "密封"
+              },
+              {
+                "name": "上市许可持有人",
+                "value": "北京同仁堂科技发展股份有限公司制药厂"
+              },
+              {
+                "name": "批准文号",
+                "value": "国药准字Z20055685"
+              },
+              {
+                "name": "药品分类",
+                "value": "（非处方药）中成药"
+              },
+              {
+                "name": "有效期",
+                "value": "36"
+              },
+              {
+                "name": "商品类别",
+                "value": "成药（非处方药甲类）"
+              },
+              {
+                "name": "剂型",
+                "value": "丸剂"
+              },
+              {
+                "name": "不良反应",
+                "value": "尚不明确。"
+              },
+              {
+                "name": "产品规格",
+                "value": "360丸*1瓶"
+              },
+              {
+                "name": "用法用量",
+                "value": "详见说明书且遭医嘱。"
+              },
+              {
+                "name": "用药注意事项",
+                "value": "详见说明书"
+              },
+              {
+                "name": "使用方法",
+                "value": "口服"
+              },
+              {
+                "name": "药品剂型",
+                "value": "丸剂"
+              },
+              {
+                "name": "国产/进口",
+                "value": "国产"
+              },
+              {
+                "name": "适用人群",
+                "value": "成人"
+              },
+              {
+                "name": "类别",
+                "value": "中成药"
+              }
+            ],
+            "props_img": {
+              "0:0": "//img13.360buyimg.com/n1/jfs/t1/543774/3/5845/139853/6aceebceFbb7253ab/0083320320f38bf7.png",
+              "0:1": "//img13.360buyimg.com/n1/jfs/t1/428620/21/1289/125265/69f0a00dF909bc2c9/0083320320cfbd3d.jpg"
+            },
+            "props_list": {
+              "0:0": "规格:5盒【热销疗程装】",
+              "0:1": "规格:桂附地黄丸（水蜜丸）360丸"
+            },
+            "props_name": "0:0:规格:5盒【热销疗程装】;0:1:规格:桂附地黄丸（水蜜丸）360丸;",
+            "rootCatId": "13314",
+            "sales": 424581,
+            "seller_id": 1000015441,
+            "seller_info": {
+              "nick": "京东大药房",
+              "shop_id": 1000015441,
+              "shop_name": "京东大药房",
+              "zhuy": "https://shop.m.jd.com/shop/home?shopld=1000015441"
+            },
+            "shop_id": 1000015441,
+            "skus": {
+              "sku": [
+                {
+                  "orginal_price": "22",
+                  "price": "22",
+                  "properties": "0:0",
+                  "properties_name": "0:0:规格:5盒【热销疗程装】",
+                  "quantity": "99",
+                  "sku_id": "100227509994",
+                  "sku_url": "https://item.jd.com/100227509994.html"
+                },
+                {
+                  "orginal_price": "22",
+                  "price": "22",
+                  "properties": "0:1",
+                  "properties_name": "0:1:规格:桂附地黄丸（水蜜丸）360丸",
+                  "quantity": "99",
+                  "sku_id": "2919299",
+                  "sku_url": "https://item.jd.com/2919299.html"
+                }
+              ]
+            },
+            "suggestive_price": "",
+            "title": "北京同仁堂 桂附地黄丸（水蜜丸）360丸 温补肾阳 用于肾阳不足所致腰膝痠冷小便不利痰饮喘咳",
+            "total_price": "",
+            "total_sold": "424581"
+          },
+          "message": null,
+          "recordTime": "2026-11-16T15:38:57.070229099",
+          "requestId": "eb53ea0006a4443380b6a922956606a9",
+          "requestParams": {
+            "body": null,
+            "query": {
+              "itemId": "2919299"
+            }
+          }
+        },
+        "credits": 110.7
+      },
+      "credits": 110.7,
+      "evidencePath": "tasks/JD-20261116073644-3813/raw_responses/6cb4b79f-b4c7-44ea-b8bd-290f87ec10d4.json"
+    }
+  ],
+  "result": {
+    "shop": "待核实",
+    "price": null,
+    "current": null,
+    "source": "待核实",
+    "status": "review",
+    "screenshot": "未提供",
+    "note": "已核对响应 SKU；未提供明确自营字段；price / orginal_price / promotion_price 的价格口径与币种未获确认，价格留空；真实页面截图未提供",
+    "canReuse": true,
+    "mappingVersion": "jd-v3-observed-20261105",
+    "shopName": "京东大药房",
+    "responseTitle": "北京同仁堂 桂附地黄丸（水蜜丸）360丸 温补肾阳 用于肾阳不足所致腰膝痠冷小便不利痰饮喘咳",
+    "providerRecordTime": "2026-11-16T15:38:57.070229099",
+    "rawPrices": {
+      "price": "22",
+      "orginal_price": "22",
+      "promotion_price": "22"
+    }
+  }
+}

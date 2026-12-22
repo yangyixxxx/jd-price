@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
-import {ACTION,OUTPUTS,PRICE_OUTPUTS,PRICE_COLUMN,STATUS,formatTime} from './core.js';
-import {rowTime} from './manual-review.js';
+import {ACTION,DETAIL,OUTPUTS,PRICE_OUTPUTS,PRICE_COLUMN,STATUS,formatTime} from './core.js';
+import {rowTime,queryOutcome} from './manual-review.js';
 import {ORIGIN} from './origin.js';
 
 const ORIGIN_OUTPUTS=['划线价','店铺类型','是否自营','数据更新时间','京东商品ID','店铺名称','价格来源','字段映射版本','查询时间','处理状态','异常说明','证据路径','任务编号'];
@@ -56,7 +56,8 @@ export async function exportWorkbook(task,source) {
   }
   const ws=wb.getWorksheet(task.sheet);if(!ws)throw Error('找不到原工作表');
   const priceOnly=task.actionId===ACTION, origin=task.actionId===ORIGIN;
-  const outputs=origin?ORIGIN_OUTPUTS:priceOnly?PRICE_OUTPUTS:OUTPUTS;
+  const detail=task.actionId===DETAIL;
+  const outputs=detail?[...new Set([...ORIGIN_OUTPUTS,...OUTPUTS])]:origin?ORIGIN_OUTPUTS:priceOnly?PRICE_OUTPUTS:OUTPUTS;
   const head=ws.getRow(task.headerRow);const locations={};
   const usedNames=new Map();head.eachCell((c,i)=>{const v=typeof c.value==='string'?c.value:c.text;if(outputs.includes(v)){if(usedNames.has(v))throw Error(`结果列“${v}”重复，无法安全另存`);usedNames.set(v,i);}});
   let last=head.cellCount;
@@ -64,11 +65,18 @@ export async function exportWorkbook(task,source) {
   for(const r of task.rows) {
     if(r.status==='skipped'||(task.updateRule?.mode==='range'&&(r.rowNumber<task.updateRule.startRow||r.rowNumber>task.updateRule.endRow))||(task.updateRule?.mode==='batch'&&r.status==='todo'&&!r.attempts.length)) continue;
     const a=r.attempts.at(-1);const x=r.manualReview||['success','partial','review'].includes(r.status)?(r.result||{}):{};
-    const values={'划线价':x.price?Number(x.price):null,'店铺类型':x.shop||null,'京东商品ID':r.sku||null,'店铺名称':x.shopName||null,'当前价格':x.current?Number(x.current):null,'价格来源':x.source||'无可用价格','接口原价候选':x.originalCandidate?Number(x.originalCandidate):null,'接口价格原值':x.rawPrices?JSON.stringify(x.rawPrices):null,'自营字段原值':x.selfFields?JSON.stringify(x.selfFields):null,'字段映射版本':x.mappingVersion||null,'查询时间':a?.completedAt?formatTime(a.completedAt):null,'处理状态':STATUS[r.status]||r.status,'异常说明':r.note||null,'证据路径':a?.evidencePath||null,'任务编号':task.id};
+    const values={'划线价':x.price?Number(x.price):null,'店铺类型':x.shop||null,'京东商品ID':r.sku||null,'店铺名称':x.shopName||null,'当前价格':x.current?Number(x.current):null,'价格来源':x.source||'无可用价格','接口原价候选':x.originalCandidate?Number(x.originalCandidate):null,'接口价格原值':x.rawPrices?JSON.stringify(x.rawPrices):null,'自营字段原值':x.selfFields?JSON.stringify(x.selfFields):null,'字段映射版本':x.mappingVersion||null,'查询时间':a?.completedAt?formatTime(a.completedAt):null,'处理状态':STATUS[queryOutcome(r)]||STATUS[r.status]||r.status,'异常说明':r.note||null,'证据路径':a?.evidencePath||null,'任务编号':task.id};
     if(origin){values['是否自营']=x.shop||null;values['数据更新时间']=rowTime(r)?formatTime(rowTime(r)):null;if(r.manualReview)values['店铺类型']=x.shopTypeRaw||null;}
+    if(detail){
+      values['店铺类型']=x.shopTypeRaw||null;
+      values['是否自营']=x.shop||null;
+      values['数据更新时间']=rowTime(r)?formatTime(rowTime(r)):null;
+      if(!x.price)values['价格来源']=x.originalCandidate?'商品原价，待复核':null;
+    }
     if(priceOnly&&x.currentRaw)values[PRICE_COLUMN]=x.currentRaw;
     if(priceOnly&&!x.currentRaw)values['价格来源']=undefined;
     for(const k of outputs) {
+      if(detail&&(values[k]==null||(!r.manualReview&&values[k]==='待核实'&&usedNames.has(k)&&ws.getRow(r.rowNumber).getCell(locations[k]).value!=null)))continue;
       if(origin){
         // 仅写确实取得的字段，不用 null / 待核实覆盖原表（包括原公式）。
         if(!r.manualReview&&k==='划线价'&&(!x.price||!['success','partial'].includes(r.status)))continue;

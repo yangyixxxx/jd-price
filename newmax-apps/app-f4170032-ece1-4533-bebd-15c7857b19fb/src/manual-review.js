@@ -1,8 +1,15 @@
 import {decimal,parseLink} from './core.js';
 export function productUrl(row){const p=parseLink(row.normalizedUrl||row.original);return p.valid&&p.sku===row.sku?p.url:'';}
 export function rowTime(row){return row.dataUpdatedAt||(row.result&&row.attempts?.at(-1)?.completedAt)||null;}
+// 只归并业务显示，原状态仍控制授权、恢复与重试。
+export function queryOutcome({status,result}){
+ if(status==='failed')return 'failed';
+ if(!['success','partial','review'].includes(status))return null;
+ return result?.price||result?.originalCandidate||result?.currentRaw?'success':'failed';
+}
 export function summary(row){
  if(row.status==='unknown')return '采集回执未知，请核对原查询记录';
+ if(!row.manualReview&&row.result?.mappingVersion==='jd-v3-shop-name-20261222')return [!row.result.shopName?'店名缺失':'',row.result.priceConflict?'原价不一致':row.result.originalCandidate?'划线价待核实':'缺少原价'].filter(Boolean).join('；');
  if(row.status==='partial')return [!row.result?.price?'缺少划线价':'',!['自营','非自营'].includes(row.result?.shop)?'是否自营待核实':''].filter(Boolean).join('；')||'部分信息待核实';
  return row.manualReview?'已人工核对':row.attempts?.at(-1)?.reused?'同任务结果复用':'';
 }

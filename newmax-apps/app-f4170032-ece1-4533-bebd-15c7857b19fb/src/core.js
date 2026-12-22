@@ -1,6 +1,7 @@
 import {ORIGIN,POLL,normalizeOrigin} from './origin.js';
 
-export const LEGACY_ACTION = 'tools.jd.justoneapi.x.jd-get-item-detail-v3';
+export const DETAIL = 'tools.jd.justoneapi.x.jd-get-item-detail-v3';
+export const LEGACY_ACTION = DETAIL;
 export const ACTION = 'tools.jd.justoneapi.x.jd-get-item-price-v1';
 export const PRICE_COLUMN = '京东现价原值';
 export const PRICE_OUTPUTS = [PRICE_COLUMN,'京东商品ID','价格来源','接口价格原值','字段映射版本','查询时间','处理状态','异常说明','证据路径','任务编号'];
@@ -102,9 +103,22 @@ export function normalizeRaw(raw,sku) {
   const conflict=originalCandidate&&skuOriginal&&Number(originalCandidate)!==Number(skuOriginal);
   return {...base,shop,canReuse:true,mappingVersion:'jd-v3-candidates-20261116',shopName:typeof d.seller_info?.shop_name==='string'?d.seller_info.shop_name:'',responseTitle:typeof d.title==='string'?d.title:'',providerRecordTime:typeof raw.recordTime==='string'?raw.recordTime:null,rawPrices:{price:d.price??null,orginal_price:d.orginal_price??null,promotion_price:d.promotion_price??null},selfFields,originalCandidate,selectedSku: selectedSku?{sku_id:selectedSku.sku_id,properties_name:selectedSku.properties_name,orginal_price:selectedSku.orginal_price,price:selectedSku.price}:null,priceConflict:!!conflict,note:[confirmed?'已按 is_self 布尔值识别店铺':values.length?'is_self 类型异常或字段冲突，店铺待核实':'响应未提供 is_self，店铺待核实',originalCandidate?'已保留 orginal_price 原价候选；尚未确认其页面划线价口径与人民币元单位，不写正式划线价':'接口原价为空或无效，不以当前价或过往三方价猜测',conflict?'商品层与匹配规格原价不一致，须复核':null].filter(Boolean).join('；')};
 }
+// 保留旧解析器用于历史证据。新查询、复用和手动重解析统一按店名判断。
+export function normalizeDetail(raw,sku){
+  const result=normalizeRaw(raw,sku);
+  if(!result.canReuse)return result;
+  const shopName=result.shopName.trim();
+  const shopTypeRaw=shopName?(shopName.includes('旗舰店')?'旗舰店':'非旗舰'):'待核实';
+  const shop=shopName?(shopName.includes('自营')?'自营':'非自营'):'待核实';
+  const originalCandidate=decimal(result.selectedSku?.orginal_price)??result.originalCandidate;
+  const note=[shopName?'店铺类型和是否自营按店名判断':'未返回店名，店铺类型和是否自营待核实',
+    result.priceConflict?'规格与商品原价不一致，展示对应规格原价，请核对':originalCandidate?'原价是否为页面划线价需复核':'未取得原价'].join('；');
+  return {...result,shopName,shopTypeRaw,shop,originalCandidate,note,mappingVersion:'jd-v3-shop-name-20261222',
+    status:shopName&&!result.priceConflict?'partial':'review'};
+}
 export function normalizeAction(raw,sku,actionId) {
   if(actionId===ORIGIN||actionId===POLL) return normalizeOrigin(raw,sku);
-  if(actionId===LEGACY_ACTION) return normalizeRaw(raw,sku);
+  if(actionId===DETAIL) return normalizeDetail(raw,sku);
   const base={shop:'待核实',price:null,current:null,source:'待核实',status:'review',canReuse:false};
   if(actionId!==ACTION) return {...base,note:'未识别的历史动作，不回填价格'};
   if(Number.isInteger(raw?.code)&&raw.code!==0) return {...base,status:'failed',note:`京东现价 V1 业务失败（code ${raw.code}）`};

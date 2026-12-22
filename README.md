@@ -3,7 +3,7 @@
 
 [built by newmax](https://newmax.ai)
 
-通过八爪鱼按 SKU 查询京东划线价和店铺类型，导入 Excel，保留查询记录并另存结果。
+导入 Excel，一次确认批量查询京东商品详情，按店名区分旗舰店及自营，复核原价并另存结果。
 
 ## 功能 / Features
 
@@ -11,7 +11,7 @@
 - 适配11\.23爬价测试\.xlsx：RZ码映射为业务编码，优先选择含商品链接的工作表；不从无链接页猜测SKU。
 - 任务创建时按全量、分批或原始行号范围设置更新计划和应用内提醒频率。
 - 读取xlsx/xls，按原始行预检与映射，保留无效和重复SKU业务行。
-- 新任务使用八爪鱼京东划线价 tools\.jd\.item\_origin\_price，通过宿主逐项授权，不自动重试或回退。
+- 新任务使用京东商品详情 V3，按店名独立判断旗舰店与自营，保留单笔及固定清单批量授权，支持勾选失败项重采，不自动重试或回退。
 - 现价原值按匹配SKU独立展示导出，保留旧V3历史；不据现价推断划线价或自营。
 - 持久保存任务与费用证据，结果另存，不覆盖源文件；明确批量与准确性缺口。
 
@@ -19,10 +19,10 @@
 
 - [浏览应用源码 / Browse source](newmax-apps/app-f4170032-ece1-4533-bebd-15c7857b19fb/)
 - [应用原始文档 / App documentation](newmax-apps/app-f4170032-ece1-4533-bebd-15c7857b19fb/README.md)
-- 版本 / Version: 0\.0\.1
+- 版本 / Version: 0\.0\.2
 - NewMax runtime: ^1\.0\.0
 - 权限 / Permissions: data\.kv, files\.appData, connectors\.managed
-- [本次发布 / Release](https://github.com/yangyixxxx/jd-price/releases/tag/app-a787699d-3387-4f2b-9897-ce139bbdc7e6)
+- [本次发布 / Release](https://github.com/yangyixxxx/jd-price/releases/tag/app-cafbde26-8325-4b1f-b73e-92a1a66ccb9a)
 
 ## 安装 / Install
 
@@ -32,7 +32,7 @@
 4. 检查来源与权限后，点击「信任并安装」。 / Review the publisher and permissions, then choose Trust and install.
 
 ```text
-NEWMAX-APP:1:yangyixxxx/jd-price/app-a787699d-3387-4f2b-9897-ce139bbdc7e6:1f48e72b69e0db9c544c64de28fb798a64c1a68f156580905c54f13e55e03a1c
+NEWMAX-APP:1:yangyixxxx/jd-price/app-cafbde26-8325-4b1f-b73e-92a1a66ccb9a:1d2fe5e1d5fda470568f1a18c11413b588551262e66be87cef2b06857f6cdba0
 ```
 
 无需 GitHub 登录；安装后需手动打开应用。口令对应此版本，旧口令不会自动升级。

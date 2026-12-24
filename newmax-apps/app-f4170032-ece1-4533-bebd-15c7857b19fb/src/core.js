@@ -1,7 +1,8 @@
-import {ORIGIN,POLL,normalizeOrigin} from './origin.js';
+import {ORIGIN,POLL,normalizeOrigin,classifyShop,REALTIME} from './origin.js';
 
 export const DETAIL = 'tools.jd.justoneapi.x.jd-get-item-detail-v3';
 export const LEGACY_ACTION = DETAIL;
+export const queryable=t=>[ORIGIN,DETAIL].includes(t?.actionId);
 export const ACTION = 'tools.jd.justoneapi.x.jd-get-item-price-v1';
 export const PRICE_COLUMN = '京东现价原值';
 export const PRICE_OUTPUTS = [PRICE_COLUMN,'京东商品ID','价格来源','接口价格原值','字段映射版本','查询时间','处理状态','异常说明','证据路径','任务编号'];
@@ -108,16 +109,15 @@ export function normalizeDetail(raw,sku){
   const result=normalizeRaw(raw,sku);
   if(!result.canReuse)return result;
   const shopName=result.shopName.trim();
-  const shopTypeRaw=shopName?(shopName.includes('旗舰店')?'旗舰店':'非旗舰'):'待核实';
-  const shop=shopName?(shopName.includes('自营')?'自营':'非自营'):'待核实';
+  const {shopTypeRaw,shop}=classifyShop(shopName);
   const originalCandidate=decimal(result.selectedSku?.orginal_price)??result.originalCandidate;
   const note=[shopName?'店铺类型和是否自营按店名判断':'未返回店名，店铺类型和是否自营待核实',
     result.priceConflict?'规格与商品原价不一致，展示对应规格原价，请核对':originalCandidate?'原价是否为页面划线价需复核':'未取得原价'].join('；');
   return {...result,shopName,shopTypeRaw,shop,originalCandidate,note,mappingVersion:'jd-v3-shop-name-20261222',
     status:shopName&&!result.priceConflict?'partial':'review'};
 }
-export function normalizeAction(raw,sku,actionId) {
-  if(actionId===ORIGIN||actionId===POLL) return normalizeOrigin(raw,sku);
+export function normalizeAction(raw,sku,actionId,version) {
+  if(actionId===ORIGIN||actionId===POLL) return normalizeOrigin(raw,sku,version);
   if(actionId===DETAIL) return normalizeDetail(raw,sku);
   const base={shop:'待核实',price:null,current:null,source:'待核实',status:'review',canReuse:false};
   if(actionId!==ACTION) return {...base,note:'未识别的历史动作，不回填价格'};
@@ -132,15 +132,16 @@ export function normalizeAction(raw,sku,actionId) {
   if(currentRaw===null) return {...evidence,note:'匹配到 SKU，但现价不是有效正金额；仅保存原始响应'};
   return {...evidence,currentRaw,source:'京东现价 V1（单位未核实）',status:'partial',canReuse:true,note:'已取得匹配 SKU 的现价原值；单位未核实，不回填划线价或店铺类型'};
 }
-export function findReusable(rows,row,actionId) {
+export function findReusable(rows,row,actionId,version) {
   for(const source of rows){
     if(source.id===row.id||source.normalizedUrl!==row.normalizedUrl)continue;
     for(let i=source.attempts.length-1;i>=0;i--){
       const attempt=source.attempts[i];
       if(attempt.phase!=='received'||attempt.uncertain||attempt.actionId!==actionId||attempt.itemId!==row.sku||!attempt.reply?.ok)continue;
+      if(version===REALTIME&&attempt.version!==REALTIME)continue;
       const reply=actionId===ORIGIN&&Object.hasOwn(attempt,'resultReply')?attempt.resultReply:attempt.reply;
       if(!reply?.ok)continue;
-      const result=normalizeAction(reply.data,row.sku,actionId);
+      const result=normalizeAction(reply.data,row.sku,actionId,attempt.version);
       if(actionId===ORIGIN&&reply!==attempt.reply){
         const submission=normalizeOrigin(attempt.reply.data,row.sku);
         if(submission.status!=='collecting'||(result.runId&&result.runId!==submission.runId))continue;

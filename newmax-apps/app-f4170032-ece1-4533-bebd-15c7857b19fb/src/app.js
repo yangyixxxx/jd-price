@@ -1,12 +1,13 @@
 import {correctedRow,productUrl,rowTime,queryOutcome} from './manual-review.js';
 import {batchSupported,prepareBatch,discardBatch,dispatchBatch,settleBatch,lookupReceipt,retryRows} from './managed-batch.js';
 import {mountRangeGroups,selectBatch} from './range-groups.js';
-import {ORIGIN,POLL} from './origin.js';
-import {ACTION as OLD_PRICE,DETAIL as ACTION,LEGACY_ACTION,PRICE_COLUMN,STATUS,UPDATE_MODES,UPDATE_FREQUENCIES,counts,precheck,redact,normalizeAction,findReusable,canRetry,recoverTask,formatTime,normalizeUpdateRule,scheduleNext,isUpdateDue,plannedRows,validatePlan} from './core.js';
+import {ORIGIN,POLL,REALTIME,priceParams} from './origin.js';
+import {ACTION as OLD_PRICE,queryable,LEGACY_ACTION,PRICE_COLUMN,STATUS,UPDATE_MODES,UPDATE_FREQUENCIES,counts,precheck,redact,normalizeAction,findReusable,canRetry,recoverTask,formatTime,normalizeUpdateRule,scheduleNext,isUpdateDue,plannedRows,validatePlan} from './core.js';
 import {checkOriginInput} from './origin-input.js';
 import {planFields,draftScope} from './plan-form.js';
 import {readWorkbook,autoMap,suggestSheet,makeTemplate,makeDemo,toBase64,fromBase64,exportWorkbook,safeFilename} from './workbook.js';
 const sdk=window.newmaxApp;
+const ACTION=ORIGIN;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={view:'work',tasks:[],task:null,selected:null,filter:'all',search:'',page:0,cap:null,action:null,availability:'正在读取配置',busy:false,preparing:false,prepared:null,draft:null,download:null,storageError:false};
@@ -34,14 +35,23 @@ async function checkCapabilities(){
     }
     if(!sdk.connectors?.getActionDetail||!sdk.connectors?.runAction)throw Error('当前宿主缺少正式连接器执行 API');
     const detail=await sdk.connectors.getActionDetail(ACTION);
-    if(!detail?.ok||detail.action?.actionId!==ACTION)throw Error('当前目录无法获取商品详情，请刷新接入状态（'+(detail?.code||'动作不匹配')+'）');
+    if(!detail?.ok||detail.action?.actionId!==ACTION)throw Error('当前目录无法获取实时划线价，请刷新接入状态（'+(detail?.code||'动作不匹配')+'）');
     const a=detail.action;
     const required=(a.params||[]).filter(x=>x.required);
-    if(required.length!==1||required[0].name!=='itemId'||required[0].type!=='string')throw Error('接口参数已变更，禁止按旧参数执行');
+    if(required.length!==1||required[0].name!=='sku'||required[0].type!=='string'||!a.params.some(p=>p.name==='max_records'&&p.type==='integer'))throw Error('接口参数已变更，禁止按旧参数执行');
     if(typeof a.credits!=='number'||!Number.isFinite(a.credits)||a.credits<0)throw Error('未取得有效的目录费用，禁止发起查询');
     state.batchReady=await batchSupported(sdk.connectors);
-    state.action=a;state.availability='已获取商品详情查询配置';
+    state.action=a;state.availability='已获取实时划线价查询配置';
+    await checkPoll();
   } catch(e){state.availability=e.message;}
+}
+async function checkPoll(){
+  state.pollReady=false;
+  if(!hasCap('connectors'))return;
+  try{
+    const rd=await sdk.connectors.getActionDetail(POLL),rp=rd?.action?.params?.filter(p=>p.required);
+    state.pollReady=rd?.ok&&rd.action?.actionId===POLL&&rd.action.credits===0&&rp?.length===1&&rp[0].name==='run_id'&&rp[0].type==='string';
+  }catch{state.pollReady=false;}
 }
 function hasCap(id){return state.cap?.version==='host-capabilities-v1'&&state.cap.capabilities?.some(c=>c.id===id&&c.status==='configured');}
 function setBrand(b){if(b?.name){$('#brandName').textContent=b.name;document.title=b.name;}if(b?.iconUrl){$('#brandIcon').innerHTML='';const img=document.createElement('img');img.src=b.iconUrl;img.alt='';$('#brandIcon').append(img);}}
@@ -79,7 +89,7 @@ function goTo(view){
 }
 function renderHome(){
   $('#content').innerHTML=`<div class="page-heading"><div><div class="eyebrow">PRODUCT PRICE OPERATIONS</div><h1>让每一次查价，都有据可查</h1><p>导入商品表，校验链接，逐项查询并保留完整记录。</p></div><button data-action="template">↓ 下载 Excel 模板</button></div>
-  <div class="banner"><span class="symbol">ⓘ</span><div><strong>当前为本地验证版</strong>　${state.batchReady?'可按数量或原始行号批量采集，整批只确认一次。':'批量确认暂不可用，请检查接入状态并更新 NewMax。'}新任务查询商品原价，按店名判断旗舰店和自营。划线价需复核。结果仅另存，不覆盖源文件。</div></div>
+  <div class="banner"><span class="symbol">ⓘ</span><div><strong>当前为本地验证版</strong>　${state.batchReady?'可按数量或原始行号批量采集，整批只确认一次。':'批量确认暂不可用，请检查接入状态并更新 NewMax。'}查询实时划线价，按店名判断旗舰店和自营。结果仅另存，不覆盖源文件。</div></div>
   <section class="panel"><div class="panel-heading"><h2>新建查价任务</h2><span class="muted">01 / 导入与预检</span></div><div class="import-area"><div class="file-symbol">XLSX</div><div><h2>从你的商品表开始</h2><p>支持 .xlsx / .xls，保留业务编码、原始行和工作表。</p><div class="actions"><button class="primary" data-action="new">↑ 导入 Excel 文件</button><button data-action="demo" class="ghost">试用演示输入 →</button></div></div><div class="import-side">源文件只读<br>15 MB 以内 / 最多 5,000 行<br>演示不包含伪造查询结果</div></div>
   <div class="workflow"><div class="step"><span class="step-num">1</span><div><h3>导入与校验</h3><p>选择链接列，检查无效与重复 SKU</p></div></div><div class="step"><span class="step-num">2</span><div><h3>确认费用并查价</h3><p>只提交商品 ID，费用先确认</p></div></div><div class="step"><span class="step-num">3</span><div><h3>复核并另存</h3><p>字段有来源，异常可追溯</p></div></div></div></section>
   <div class="section-head"><h2>最近任务</h2><button data-nav="history" class="link-button">查看全部 →</button></div>${taskList(state.tasks.slice(0,3))}`;
@@ -92,7 +102,7 @@ function renderSettings(){
   $('#content').innerHTML=`<div class="page-heading"><div><div class="eyebrow">CONNECTION & SAFETY</div><h1>接入与说明</h1><p>连接器凭据由宿主管理，不保存密钥，不模拟浏览器采集。</p></div><button data-action="check">↻ 刷新接入状态</button></div>
   <div class="settings-grid"><section class="panel"><div class="panel-heading"><h2>京东数据连接器</h2></div><div class="panel-body"><div class="status-line"><i class="dot ${state.action?'ok':''}"></i>${esc(state.availability)}</div><dl class="kv"><dt>查询内容</dt><dd>每次只发送一个商品编号，不上传商品表</dd><dt>目录估算</dt><dd>${state.action?esc(state.action.credits)+' N币 / 次':'尚未取得'}</dd><dt>执行边界</dt><dd>${state.batchReady?'批量采集一次确认，按顺序逐条计费':'批量确认不可用，请更新并重启 NewMax'}。单笔和批量共享每小时 30 条额度，取消也占用；不自动重试</dd><dt>主进程配置</dt><dd>${esc(c?.status||'unknown')}（不代表健康、登录或余额）</dd></dl><p>在扩展 → 连接器 → NewMax Provider 登录并启用京东。若提示权限声明缺失，请返回开发对话修复集成。</p></div></section>
   <section class="panel"><div class="panel-heading"><h2>本地数据与文件安全</h2></div><div class="panel-body"><dl class="kv"><dt>原文件</dt><dd>只读，保存逐字节备份；结果另存 .xlsx</dd><dt>任务记录</dt><dd>意图、响应与费用持久保存，重载后不恢复收费</dd><dt>历史数据</dt><dd>不自动重写或删除；可在详情本地重新解析已存响应</dd><dt>.xls 转换</dt><dd>需明确同意，不保证原样式保真</dd></dl></div></section>
-  <section class="panel"><div class="panel-heading"><h2>价格与自营口径</h2></div><div class="panel-body"><ul class="scope-list"><li>商品原价供复核，不将促销价或现价当作划线价。</li><li>店名含“旗舰店”记为旗舰店，否则为非旗舰；含“自营”记为自营，否则为非自营。缺少店名时两项均待核实。</li><li>历史任务可查看和另存，不与新任务的结果混用。</li></ul></div></section>
+  <section class="panel"><div class="panel-heading"><h2>价格与自营口径</h2></div><div class="panel-body"><ul class="scope-list"><li>只记录商品编号匹配的实时划线价，缺失时不使用现价或促销价替代。</li><li>店名含“旗舰店”记为旗舰店，否则为非旗舰；含“自营”记为自营，否则为非自营。缺少店名时两项均待核实。</li><li>原商品详情任务可继续查价，旧结果仍按原口径展示。</li></ul></div></section>
   <section class="panel"><div class="panel-heading"><h2>仍待补齐</h2></div><div class="panel-body"><ul class="scope-list"><li>如已取得运行号，请取回原采集结果，不要重新提交。</li><li>原文件不直接替换，请另存结果。</li><li>50 条连续稳定性、200 条性能及20条人工抽检尚未验证。</li></ul></div></section></div>`;
 }
 function scopedRows(t){
@@ -208,7 +218,7 @@ async function finishBatch(plan,pending){
   try{
     const reply=await pending,stats=settleBatch(plan,reply);
     if(stats.received===plan.entries.length){t.state='active';advanceRow(t);if(t.state==='active')t.state='paused';}
-    state.selected=scopedRows(t).find(r=>r.status==='todo')?.id||null;
+    state.selected=scopedRows(t).find(r=>r.status==='collecting')?.id||scopedRows(t).find(r=>r.status==='todo')?.id||null;
     let fileErrors=0;
     for(const {row:r,attempt:a} of plan.entries){
       if(a.uncertain)await lookupReceipt(sdk.connectors,a);
@@ -229,7 +239,7 @@ function advanceRow(t){
   const next=scopedRows(t).find(r=>r.status==='todo');
   if(next){state.selected=next.id;return;}
   if(t.manualBatch){delete t.manualBatch;t.state='paused';state.selected=null;return;}
-  if(scopedRows(t).some(r=>canRetry(r)||r.status==='unknown')){t.state='paused';return;}
+  if(scopedRows(t).some(r=>canRetry(r)||['unknown','collecting'].includes(r.status))||retryRows(t).length){t.state='paused';return;}
   const rule=normalizeUpdateRule(t.updateRule);
   if(rule.mode==='batch'){
     const total=Math.max(1,Math.ceil(t.rows.filter(r=>r?.sku&&r.status!=='skipped').length/rule.batchSize));
@@ -238,9 +248,14 @@ function advanceRow(t){
   t.state='completed';
 }
 function eligibleRows(){return scopedRows(state.task).filter(r=>r.status==='todo'||canRetry(r));}
+function canPoll(row){
+  const a=row?.attempts.at(-1);
+  return !!a?.runId&&a.actionId===ORIGIN&&a.itemId===row.sku&&!row.manualReview&&
+    (row.status==='collecting'||(row.status==='unknown'&&a.uncertain&&a.version===REALTIME));
+}
 function currentRow(){const rows=scopedRows(state.task);return rows.find(r=>r.id===state.selected)||rows.find(r=>r.status==='todo')||rows[0];}
 function renderTask(){
-  const t=state.task;const isPrice=t.actionId===ACTION;const c=counts(t.rows);const completed=t.rows.filter(r=>!['todo','prepared','running'].includes(r.status)).length;
+  const t=state.task;const isPrice=queryable(t);const c=counts(t.rows);const completed=t.rows.filter(r=>!['todo','prepared','running'].includes(r.status)).length;
   const r=currentRow();if(r)state.selected=r.id;
   const totals={success:0,failed:0};
   for(const row of t.rows){const outcome=queryOutcome(row);if(outcome)totals[outcome]++;}
@@ -256,12 +271,13 @@ function renderTask(){
   $('#content').innerHTML=`<div class="section-head"><button type="button" class="small" data-nav="work">← 返回首页</button></div><div class="page-heading"><div><div class="eyebrow">TASK / ${esc(t.id)}</div><h1>${esc(taskTitle(t.name))} ${pill(t.state)}</h1><p>${esc(t.filename)} <span class="muted">/</span> ${esc(t.sheet)} · 表头第 ${t.headerRow} 行 · 原始行保留</p></div><div class="heading-actions"><button data-action="report">↓ 执行报告</button><button data-action="export" class="primary" ${state.busy?'disabled':''}>↓ 另存结果 .xlsx</button></div></div>
   ${!isPrice?`<div class="banner"><div><strong>这是旧接口任务</strong>　记录保留，不再提交查询。 <button type="button" data-action="migrate">沿用原表新建查价任务</button></div></div>`:''}
   <div class="stats"><div class="stat"><span>商品行数</span><strong>${t.rows.length}<em> 行</em></strong><em>待处理 ${c.todo||0} · 已跳过 ${c.skipped||0}</em></div><div class="stat"><span>成功</span><strong>${totals.success}</strong><em>已取得价格</em></div><div class="stat"><span>失败</span><strong>${totals.failed}</strong><em>含无效链接</em></div><div class="stat"><span>剩余待查</span><strong>${pending.length}</strong><em>当前范围 ${scope.length} 行</em></div></div>
+  ${c.collecting?`<div class="banner" role="status">${c.collecting} 行等待取回结果（第 ${t.rows.filter(x=>x.status==='collecting').map(x=>x.rowNumber).join('、')} 行）。${state.pollReady?'选中对应行，在查询控制中免费取回。':'请在接入与说明刷新状态，不要重新提交。'}</div>`:''}
   ${c.unknown?`<div class="banner" role="alert">${c.unknown} 行提交结果未知，请从详情核对原请求，不要重复提交。</div>`:''}
-  ${isPrice?`<div class="panel table-toolbar"><div><strong>${esc(ruleLabel(t.updateRule))}</strong> · 当前范围 ${scope.length} 行 · ${esc(UPDATE_FREQUENCIES[t.updateRule?.frequency||'manual'])}<p class="muted" data-due="${esc(t.updateRule?.nextDueAt||'')}">${esc(ruleDueText(t.updateRule))}</p></div>${t.updateRule?.frequency&&t.updateRule.frequency!=='manual'?`<button data-action="nextRound" ${!['completed','stopped'].includes(t.state)||!idle||t.rows.some(r=>r.status==='unknown')?'disabled':''} title="本轮结束或停止且无未知提交后可用">按此规则新建下一轮</button>`:''}</div>`:''}
+  ${isPrice?`<div class="panel table-toolbar"><div><strong>${esc(ruleLabel(t.updateRule))}</strong> · 当前范围 ${scope.length} 行 · ${esc(UPDATE_FREQUENCIES[t.updateRule?.frequency||'manual'])}<p class="muted" data-due="${esc(t.updateRule?.nextDueAt||'')}">${esc(ruleDueText(t.updateRule))}</p></div>${t.updateRule?.frequency&&t.updateRule.frequency!=='manual'?`<button data-action="nextRound" ${!['completed','stopped'].includes(t.state)||!idle||t.rows.some(r=>['unknown','collecting'].includes(r.status))?'disabled':''} title="本轮结束或停止且无未知提交后可用">按此规则新建下一轮</button>`:''}</div>`:''}
   <div class="progress-head"><span>${t.updateRule?'当前范围进度 '+scope.filter(r=>!['todo','prepared','running'].includes(r.status)).length+' / '+scope.length:'处理进度 '+completed+' / '+t.rows.length} · ${esc(state.busy?'等待确认或响应':stateLabel[t.state])} · 已处理不等于成功</span><span>${isPrice?'剩余费用预估 '+(cost===null?'未取得':(keys.size*cost).toFixed(2)+' N币')+' · 未扣除可复用项':'历史详情任务 · 不再提交查询'}</span></div><div class="track"><i style="width:${t.updateRule?(scope.length?(scope.length-pending.length-scope.filter(r=>['prepared','running'].includes(r.status)).length)/scope.length*100:0):(t.rows.length?completed/t.rows.length*100:0)}%"></i></div>
   ${state.download?`<div class="download-ready">已生成另存文件：<a id="downloadReady" href="${esc(state.download.url)}" download="${esc(state.download.name)}">${esc(state.download.name)}</a>（${state.download.bytes.toLocaleString()} 字节，源文件未修改）</div>`:''}
-  <div class="work-grid"><section class="panel"><div class="table-toolbar"><div class="actions"><strong>商品明细</strong><select id="statusFilter" aria-label="状态筛选"><option value="all">全部状态</option>${Object.keys(totals).map(k=>`<option value="${k}" ${k===state.filter?'selected':''}>${STATUS[k]} (${totals[k]})</option>`).join('')}</select>${isPrice&&totals.failed?`<button class="small" data-action="retrySetup" ${!idle||state.prepared?'disabled':''}>重采失败项（${retryRows(t).length}）</button>`:''}</div><input id="search" aria-label="搜索商品、编码或 SKU" placeholder="搜索商品 / 编码 / SKU" value="${esc(state.search)}"></div><div class="table-scroll"><table class="data-table"><thead><tr><th>原始行</th><th>商品 / 业务编码</th><th>原链接</th><th>${t.actionId===OLD_PRICE?PRICE_COLUMN:'价格'}</th><th>店铺类型</th><th>是否自营</th><th>状态</th><th>数据更新时间</th><th>操作</th></tr></thead><tbody>${visible.length?visible.map(x=>`<tr class="${x.id===r?.id?'selected':''}"><td class="mono">${x.rowNumber}</td><td><span class="product-name" title="${esc(x.name)}">${esc(x.name||'未命名商品')}</span><span class="sub mono">${esc(x.code||'—')} · SKU ${esc(x.sku||'—')}</span></td><td>${productLink(x,true)}</td><td class="money">${t.actionId===OLD_PRICE?`${esc(x.result?.currentRaw||'—')}${x.result?.currentRaw?'<span class="sub candidate">单位未核实</span>':''}`:x.result?.price?'¥ '+esc(x.result.price):x.result?.originalCandidate?'原价'+esc(x.result.originalCandidate):'—'}</td><td>${esc(shopDisplay(x,t.actionId))}</td><td>${esc(x.result?.shop||'—')}</td><td>${resultPill(x)}</td><td>${esc(formatTime(rowTime(x)))}${x.manualReview?'<span class="sub">人工修正</span>':''}</td><td><button class="link-button" data-action="select" data-id="${x.id}" ${scopeIds.has(x.id)?'':'disabled'}>${scopeIds.has(x.id)?'选中':'不在查询范围'}</button><button class="link-button" data-action="detail" data-id="${x.id}">详情</button>${(isPrice||t.actionId===ORIGIN)&&x.sku?`<button class="link-button" data-action="editRow" data-id="${x.id}" ${editable(t,x)?'':'disabled'}>编辑</button>`:''}</td></tr>`).join(''):'<tr><td colspan="9" class="empty-history">没有匹配行。<button data-action="resetFilter" class="link-button">清空筛选</button></td></tr>'}</tbody></table></div><div class="pagination"><span>${rows.length} 行 · 每页 50 行 · ${state.page+1} / ${pages}</span><div class="actions"><button class="small" data-action="prev" ${state.page===0?'disabled':''}>上一页</button><button class="small" data-action="next" ${state.page>=pages-1?'disabled':''}>下一页</button></div></div></section>
-  <aside class="panel runner"><div class="panel-heading"><h3>查询控制</h3></div><div class="panel-body"><div class="runner-intro"><span class="pill">${state.busy?'等待确认或接口响应':isPrice?(state.batchReady?'整批只需确认一次':'批量确认暂不可用'):'仅查看、复核与另存'}</span></div><div class="runner-label">当前选中 SKU / 第 ${r?.rowNumber||'—'} 行</div><div class="sku-large mono">${esc(r?.sku||'无有效 SKU')}</div><div class="costline"><span>单次目录估算</span><b>${cost===null?'未取得':cost.toFixed(2)+' N币'}</b></div><div class="costline"><span>回执实扣（已知）</span><b>${actualCount?totalActual.toFixed(2)+' N币':'尚无费用回执'}</b></div><div class="runner-actions">${isPrice?`<button data-action="batchSetup" class="primary full" ${!idle||state.prepared?'disabled':''}>${state.batchRunning?'等待整批回执…':'批量采集'}</button>`:''}${t.actionId===ORIGIN&&r?.status==='collecting'?`<div class="mini-note">已提交 · 运行号 ${esc(r.attempts.at(-1)?.runId)}</div><button data-action="poll" class="primary full" ${idle&&state.pollReady&&!state.prepared?'':'disabled'}>取回采集结果（免费）</button>`:''}<button class="full" data-action="prepare" ${canPrepare?'':'disabled'}>${state.preparing?'正在预检…':canRetry(r||{})?'准备重试此行':'① 准备此行查询'}</button><button class="full" data-action="run" ${canRun?'':'disabled'}>${state.busy?'等待确认或响应，请勿重复提交':'② 授权并查询此 SKU'}</button><div class="state-controls"><button data-action="start" ${!isPrice||state.busy||state.preparing||t.state==='active'||!scope.some(x=>x.status==='todo'||canRetry(x))?'disabled':''}>${t.state==='ready'?'开始':t.updateRule?.mode==='batch'?'继续本批':'继续'}</button><button data-action="pause" ${!isPrice||state.batchRunning||t.state!=='active'?'disabled':''}>暂停</button><button data-action="stop" ${!isPrice||state.batchRunning||t.state==='stopped'?'disabled':''}>停止</button></div></div><p>${esc(state.prepared?'意图已保存。请在第二步新点击并核对宿主确认框中的 SKU 与费用。':displayNote(r?.note)||'点击「批量采集」选取范围，或点击「开始」单独查询选中行。')}</p><div class="mini-note">${isPrice?'旗舰店和自营按店名判断。商品原价请对照页面核实。<br>暂停或关窗不会撤回已提交的采集。':'历史通道不再发出查询。新任务使用原表，不继承旧结果。'}</div></div></aside></div>`;
+  <div class="work-grid"><section class="panel"><div class="table-toolbar"><div class="actions"><strong>商品明细</strong><select id="statusFilter" aria-label="状态筛选"><option value="all">全部状态</option>${Object.keys(totals).map(k=>`<option value="${k}" ${k===state.filter?'selected':''}>${STATUS[k]} (${totals[k]})</option>`).join('')}</select>${isPrice&&totals.failed?`<button class="small" data-action="retrySetup" ${!idle||state.prepared?'disabled':''}>重采失败项（${retryRows(t).length}）</button>`:''}</div><input id="search" aria-label="搜索商品、编码或 SKU" placeholder="搜索商品 / 编码 / SKU" value="${esc(state.search)}"></div><div class="table-scroll"><table class="data-table"><thead><tr><th>原始行</th><th>商品 / 业务编码</th><th>原链接</th><th>${t.actionId===OLD_PRICE?PRICE_COLUMN:'价格'}</th><th>店铺类型</th><th>是否自营</th><th>状态</th><th>数据更新时间</th><th>操作</th></tr></thead><tbody>${visible.length?visible.map(x=>`<tr class="${x.id===r?.id?'selected':''}"><td class="mono">${x.rowNumber}</td><td><span class="product-name" title="${esc(x.name)}">${esc(x.name||'未命名商品')}</span><span class="sub mono">${esc(x.code||'—')} · SKU ${esc(x.sku||'—')}</span></td><td>${productLink(x,true)}</td><td class="money">${t.actionId===OLD_PRICE?`${esc(x.result?.currentRaw||'—')}${x.result?.currentRaw?'<span class="sub candidate">单位未核实</span>':''}`:x.result?.price?'¥ '+esc(x.result.price):x.result?.originalCandidate?'原价'+esc(x.result.originalCandidate):'—'}</td><td>${esc(shopDisplay(x,t.actionId))}</td><td>${esc(x.result?.shop||'—')}</td><td>${resultPill(x)}</td><td>${esc(formatTime(rowTime(x)))}${x.manualReview?'<span class="sub">人工修正</span>':''}</td><td><button class="link-button" data-action="select" data-id="${x.id}" ${scopeIds.has(x.id)?'':'disabled'}>${scopeIds.has(x.id)?'选中':'不在查询范围'}</button><button class="link-button" data-action="detail" data-id="${x.id}">详情</button>${isPrice&&x.sku?`<button class="link-button" data-action="editRow" data-id="${x.id}" ${editable(t,x)?'':'disabled'}>编辑</button>`:''}</td></tr>`).join(''):'<tr><td colspan="9" class="empty-history">没有匹配行。<button data-action="resetFilter" class="link-button">清空筛选</button></td></tr>'}</tbody></table></div><div class="pagination"><span>${rows.length} 行 · 每页 50 行 · ${state.page+1} / ${pages}</span><div class="actions"><button class="small" data-action="prev" ${state.page===0?'disabled':''}>上一页</button><button class="small" data-action="next" ${state.page>=pages-1?'disabled':''}>下一页</button></div></div></section>
+  <aside class="panel runner"><div class="panel-heading"><h3>查询控制</h3></div><div class="panel-body"><div class="runner-intro"><span class="pill">${state.busy?'等待确认或接口响应':isPrice?(state.batchReady?'整批只需确认一次':'批量确认暂不可用'):'仅查看、复核与另存'}</span></div><div class="runner-label">当前选中 SKU / 第 ${r?.rowNumber||'—'} 行</div><div class="sku-large mono">${esc(r?.sku||'无有效 SKU')}</div><div class="costline"><span>单次目录估算</span><b>${cost===null?'未取得':cost.toFixed(2)+' N币'}</b></div><div class="costline"><span>回执实扣（已知）</span><b>${actualCount?totalActual.toFixed(2)+' N币':'尚无费用回执'}</b></div><div class="runner-actions">${isPrice?`<button data-action="batchSetup" class="primary full" ${!idle||state.prepared?'disabled':''}>${state.batchRunning?'等待整批回执…':'批量采集'}</button>`:''}${isPrice&&canPoll(r)?`<div class="mini-note">已提交 · 运行号 ${esc(r.attempts.at(-1)?.runId)}</div><button data-action="poll" class="primary full" ${idle&&state.pollReady&&!state.prepared?'':'disabled'}>取回采集结果（免费）</button>`:''}<button class="full" data-action="prepare" ${canPrepare?'':'disabled'}>${state.preparing?'正在预检…':canRetry(r||{})?'准备重试此行':'① 准备此行查询'}</button><button class="full" data-action="run" ${canRun?'':'disabled'}>${state.busy?'等待确认或响应，请勿重复提交':'② 授权并查询此 SKU'}</button><div class="state-controls"><button data-action="start" ${!isPrice||state.busy||state.preparing||t.state==='active'||!scope.some(x=>x.status==='todo'||canRetry(x))?'disabled':''}>${t.state==='ready'?'开始':t.updateRule?.mode==='batch'?'继续本批':'继续'}</button><button data-action="pause" ${!isPrice||state.batchRunning||t.state!=='active'?'disabled':''}>暂停</button><button data-action="stop" ${!isPrice||state.batchRunning||t.state==='stopped'?'disabled':''}>停止</button></div></div><p>${esc(state.prepared?'意图已保存。请在第二步新点击并核对宿主确认框中的 SKU 与费用。':displayNote(r?.note)||'点击「批量采集」选取范围，或点击「开始」单独查询选中行。')}</p><div class="mini-note">${isPrice?'查询实时划线价，旗舰店和自营按店名判断。<br>暂停或关窗不会撤回已提交的采集。':'历史通道不再发出查询。新任务使用原表，不继承旧结果。'}</div></div></aside></div>`;
 }
 function openModal(html){$('#modalContent').innerHTML=html;if(!$('#modal').open)$('#modal').showModal();}
 $('#modal').addEventListener('cancel',e=>{if(state.batchPlan||state.preparing){e.preventDefault();if(state.batchPlan)void cancelBatch();}});
@@ -306,19 +322,18 @@ async function openTask(id){
   const task=await sdk.data.get('task:'+id);if(!task?.rows)throw Error('任务记录不可读');
   if(state.busy||state.preparing||state.prepared)throw Error('当前查询状态已变化，不能切换任务');
   state.task=recoverTask(task);state.prepared=null;state.selected=null;state.filter='all';state.search='';state.page=0;state.download=null;
-  if(task.actionId===ACTION&&task.state!==state.task.state)await persist();
-  if(task.actionId===ORIGIN&&task.rows.some(r=>r.status==='collecting')){
-    state.pollReady=false;
-    try{
-      const rd=await sdk.connectors.getActionDetail(POLL),rp=rd?.action?.params?.filter(p=>p.required);
-      state.pollReady=rd?.ok&&rd.action?.actionId===POLL&&rd.action.credits===0&&rp?.length===1&&rp[0].name==='run_id'&&rp[0].type==='string';
-    }catch{state.pollReady=false;}
+  if(queryable(task)){
+    for(const row of task.rows){
+      const a=row.attempts.at(-1);
+      if(row.status==='unknown'&&a?.uncertain&&a.version===REALTIME&&!a.runId)await lookupReceipt(sdk.connectors,a);
+    }
+    if(task.rows.some(canPoll))await checkPoll();
   }
   goTo('task');
 }
 async function changeTaskState(value){
   if(!state.task||state.batchRunning||state.batchPlan)return;
-  if(state.task.actionId!==ACTION)throw Error('历史任务不再查询；请沿用原表新建查价任务');
+  if(!queryable(state.task))throw Error('历史任务不再查询；请沿用原表新建查价任务');
   if(value==='active'&&(state.busy||state.preparing))throw Error('请等待当前步骤结束后继续');
   if(value==='active'&&!scopedRows(state.task).some(r=>r.status==='todo'||canRetry(r)))throw Error('当前范围没有可处理行，请查看详情或新建一轮。');
   state.task.state=value;state.task.updatedAt=new Date().toISOString();
@@ -327,20 +342,20 @@ async function changeTaskState(value){
 }
 async function prepareRow(){
   if(state.preparing||state.busy)return;
-  const t=state.task,r=currentRow();if(!t||t.actionId!==ACTION||t.state!=='active'||!r||!scopedRows(t).includes(r)||state.prepared||(r.status!=='todo'&&!canRetry(r)))throw Error('请开始划线价任务并选择待处理或可重试的有效行');
+  const t=state.task,r=currentRow();if(!queryable(t)||t.state!=='active'||!r||!scopedRows(t).includes(r)||state.prepared||(r.status!=='todo'&&!canRetry(r)))throw Error('请开始划线价任务并选择待处理或可重试的有效行');
   state.preparing=true;render();
   try {
     await checkCapabilities();
     if(state.task!==t||t.state!=='active')return;
     if(!hasCap('data.kv')||!hasCap('files.appData'))throw Error('本地保存权限不足，禁止付费请求');
-    const cached=findReusable(t.rows,r,ACTION);
+    const cached=findReusable(t.rows,r,ACTION,REALTIME);
     if(cached){
       const {source,attempt,result}=cached;
-      r.dataUpdatedAt=new Date().toISOString();r.result=result;r.status=result.status;r.note='同任务同链接复用八爪鱼响应；'+result.note;r.attempts.push({...attempt,reused:true,reusedFrom:attempt.reusedFrom||source.id,credits:undefined});t.updatedAt=new Date().toISOString();advanceRow(t);await persist();render();notify('已复用同任务的商品详情，没有新提交或新增收费。');return;
+      r.dataUpdatedAt=new Date().toISOString();r.result=result;r.status=result.status;r.note='同任务同链接复用八爪鱼响应；'+result.note;r.attempts.push({...attempt,reused:true,reusedFrom:attempt.reusedFrom||source.id,credits:undefined});t.updatedAt=new Date().toISOString();advanceRow(t);await persist();render();notify('已复用同任务的实时划线价，没有新提交或新增收费。');return;
     }
     if(t.rows.some(x=>x.sku===r.sku&&x.id!==r.id&&['collecting','unknown'].includes(x.status)))throw Error('该 SKU 有未结束或未知的采集，请先核对原任务');
     if(!state.action)throw Error(state.availability);
-    const intent={requestId:crypto.randomUUID(),phase:'prepared',actionId:ACTION,itemId:r.sku,startedAt:new Date().toISOString(),estimatedCredits:state.action.credits,uncertain:false,previousStatus:r.status,previousNote:r.note};
+    const intent={requestId:crypto.randomUUID(),phase:'prepared',actionId:ACTION,version:REALTIME,itemId:r.sku,startedAt:new Date().toISOString(),estimatedCredits:state.action.credits,uncertain:false,previousStatus:r.status,previousNote:r.note};
     state.prepared={rowId:r.id,requestId:intent.requestId,preparedAt:Date.now(),taskId:t.id};
     r.attempts.push(intent);r.status='prepared';r.note='请求意图已保存，等待第二步新点击授权';
     await persist();if(state.prepared?.requestId===intent.requestId)notify('准备完成且意图已保存。第二步将打开宿主确认，可能产生费用。');
@@ -348,12 +363,12 @@ async function prepareRow(){
 }
 function runPrepared(){
   const p=state.prepared,t=state.task,r=currentRow(),a=r?.attempts.at(-1);
-  if(!p||state.busy||state.preparing||state.storageError||t?.actionId!==ACTION||t.state!=='active'||r?.id!==p.rowId||p.taskId!==t.id||a?.phase!=='prepared'||a.actionId!==ACTION||a.requestId!==p.requestId||a.itemId!==r.sku)return;
+  if(!p||state.busy||state.preparing||state.storageError||!queryable(t)||a?.version!==REALTIME||t.state!=='active'||r?.id!==p.rowId||p.taskId!==t.id||a?.phase!=='prepared'||a.actionId!==ACTION||a.requestId!==p.requestId||a.itemId!==r.sku)return;
   if(Date.now()-p.preparedAt>120000){notify('准备已超过两分钟，请暂停再继续并重新准备，以刷新配置与价格。',true);return;}
   state.busy=true;r.status='running';r.note='等待宿主确认或接口响应；已提交的请求不会因暂停或关窗而取消';a.phase='inflight';a.uncertain=true;
   let pending;
   // 新点击内直接调用，不在 runAction 前等待网络、元数据或异步持久化。
-  try{pending=sdk.connectors.runAction({requestId:a.requestId,actionId:a.actionId,params:{itemId:a.itemId}});}catch(e){pending=Promise.reject(e);}
+  try{pending=sdk.connectors.runAction({requestId:a.requestId,actionId:a.actionId,params:priceParams(a.itemId)});}catch(e){pending=Promise.reject(e);}
   state.prepared=null;render();
   persist(t).catch(e=>notify(e.message,true));
   void finishRun(pending,t,r,a);
@@ -364,13 +379,13 @@ async function finishRun(pending,t,r,a){
     if(reply?.ok){
       if(reply.requestId!==a.requestId)throw Error('宿主返回 requestId 不一致，提交状态须人工核查');
       if(typeof reply.credits==='number')a.credits=reply.credits;
-      r.result=normalizeAction(reply.data,r.sku,a.actionId);r.status=r.result.status;r.note=r.result.note;
+      a.submitted=true;r.dataUpdatedAt=a.completedAt;r.result=normalizeAction(reply.data,r.sku,a.actionId,a.version);r.status=r.result.status;r.note=r.result.note;
       if(r.result.status==='collecting'){a.runId=r.result.runId;a.phase='collecting';t.state='paused';}else a.phase=r.result.canReuse?'received':'unverified';
     } else {
       a.code=reply?.code||'unknown';a.submitted=reply?.submitted;a.uncertain=reply?.submitted!==false&&!['cancelled','permission_denied','login_required','context_changed','action_unavailable','busy','invalid_request','insufficient_balance','rate_limited'].includes(a.code);
       if(reply?.submitted===true)a.uncertain=true;
       a.phase=a.uncertain?'unknown':'rejected';r.status=a.uncertain?'unknown':a.code==='cancelled'?'cancelled':'failed';
-      const messages={cancelled:'已在宿主取消授权，未自动重试',permission_denied:'连接器权限声明不完整，请返回开发对话修复集成',login_required:'需要登录 NewMax',insufficient_balance:'余额不足，已暂停任务；充值后手动继续',rate_limited:'触发限流，已暂停；请遵循服务端要求稍后手动继续',busy:'连接器忙，请稍后手动准备',action_unavailable:'商品详情查询暂不可用，请刷新接入状态',context_changed:'宿主上下文变化，未继续执行'};
+      const messages={cancelled:'已在宿主取消授权，未自动重试',permission_denied:'连接器权限声明不完整，请返回开发对话修复集成',login_required:'需要登录 NewMax',insufficient_balance:'余额不足，已暂停任务；充值后手动继续',rate_limited:'触发限流，已暂停；请遵循服务端要求稍后手动继续',busy:'连接器忙，请稍后手动准备',action_unavailable:'实时查价暂不可用，请刷新接入状态',context_changed:'宿主上下文变化，未继续执行'};
       r.note=a.uncertain?'请求结果与计费未知，禁止重新提交；请用 requestId 核查记录':messages[a.code]||('查询失败：'+a.code);
       t.state='paused';
     }
@@ -378,6 +393,7 @@ async function finishRun(pending,t,r,a){
     try{await sdk.files.writeText(path,JSON.stringify(redact({taskId:t.id,sheet:t.sheet,rowNumber:r.rowNumber,sku:r.sku,actionId:a.actionId,requestId:a.requestId,startedAt:a.startedAt,completedAt:a.completedAt,reply:a.reply,normalized:r.result}),null,2));}catch(e){a.evidencePath=null;a.evidenceError=redact(e.message);t.state='paused';r.note+='；原始响应文件保存失败（内容仍在任务记录）：'+redact(e.message);}
   } catch(e){a.completedAt=new Date().toISOString();a.phase='unknown';a.uncertain=true;a.error=redact(e.message);r.status='unknown';r.note='请求异常，可能已提交或计费；保留 requestId，不自动重试：'+redact(e.message);t.state='paused';}
   finally{
+    if(a.uncertain)await lookupReceipt(sdk.connectors,a);
     t.updatedAt=new Date().toISOString();advanceRow(t);
     let saveError=null;try{await persist(t);}catch(e){saveError=e.message;}state.busy=false;render();
     if(saveError)notify(saveError,true);
@@ -385,21 +401,21 @@ async function finishRun(pending,t,r,a){
   }
 }
 function shopDisplay(row,action){
-  if(action!==ACTION&&action!==ORIGIN)return '—';
+  if(action!==LEGACY_ACTION&&action!==ORIGIN)return '—';
   if(!row.result)return '—';
   if(Object.hasOwn(row.result,'shopTypeRaw'))return row.result.shopTypeRaw??'未返回';
   const a=row.attempts.at(-1);
   if(!a?.reply?.ok||a.uncertain||a.actionId!==action||a.itemId!==row.sku)return '—';
-  if(action===ACTION)return '待复核';
+  if(action===LEGACY_ACTION)return '待复核';
   const result=normalizeAction((a.resultReply||a.reply).data,row.sku,action);
   return Object.hasOwn(result,'shopTypeRaw')?(result.shopTypeRaw??'未返回'):'—';
 }
 function productLink(r,inTable=false){const url=productUrl(r);return url?`<a class="${inTable?'link-button':'sub'}" href="${esc(url)}" aria-label="打开第 ${esc(r.rowNumber)} 行商品页" target="_blank" rel="noopener noreferrer">${inTable?'打开':'商品链接 ↗'}</a>`:(inTable?'—':'');}
-function editable(t,r){return [ACTION,ORIGIN].includes(t?.actionId)&&!!r?.sku&&!state.busy&&!state.prepared&&!state.preparing&&!['running','prepared','collecting','skipped'].includes(r.status)&&(!t.updateRule||t.updateRule.mode!=='range'||r.rowNumber>=t.updateRule.startRow&&r.rowNumber<=t.updateRule.endRow);}
+function editable(t,r){return queryable(t)&&!!r?.sku&&!state.busy&&!state.prepared&&!state.preparing&&!['running','prepared','collecting','skipped'].includes(r.status)&&(!t.updateRule||t.updateRule.mode!=='range'||r.rowNumber>=t.updateRule.startRow&&r.rowNumber<=t.updateRule.endRow);}
 function editRow(t,r){const value=shopDisplay(r,t.actionId);openModal(`<div class="dialog-head"><h2>编辑第 ${r.rowNumber} 行</h2><button data-action="close" aria-label="关闭编辑">✕</button></div><div class="dialog-body"><h3>${esc(r.name)}</h3><p>SKU ${esc(r.sku)}　${productLink(r)}</p><label class="field">商品地址（可复制）<input readonly value="${esc(productUrl(r))}"></label><div class="form-row"><label class="field">划线价（元）<input id="editPrice" inputmode="decimal" value="${esc(r.result?.price??'')}"></label><label class="field">店铺类型<input id="editType" maxlength="100" value="${esc(['—','未返回'].includes(value)?'':value)}"></label><label class="field">是否自营<select id="editShop">${['待核实','自营','非自营'].map(v=>`<option ${v===r.result?.shop?'selected':''}>${v}</option>`).join('')}</select></label></div><p>保存后更新本行数据时间，不重新查询，也不修改原采集回执。</p><p id="editError" role="alert" class="error-text"></p></div><div class="dialog-footer"><button data-action="close">取消</button><button class="primary" data-action="saveRow" data-id="${esc(r.id)}">保存修正</button></div>`);}
 function detailRow(id){
   const t=state.task,r=t.rows.find(x=>x.id===id);if(!r)return;
-  openModal(`<div class="dialog-head"><h2>第 ${r.rowNumber} 行 · 查询与证据</h2><button class="ghost" data-action="close" aria-label="关闭详情">✕</button></div><div class="dialog-body"><div class="detail-grid"><dl class="kv"><dt>商品</dt><dd>${esc(r.name||'未命名')}</dd><dt>业务编码</dt><dd>${esc(r.code||'—')}</dd><dt>SKU</dt><dd class="mono">${esc(r.sku||'—')}</dd><dt>状态</dt><dd>${resultPill(r)}</dd><dt>原始链接</dt><dd>${r.normalizedUrl?`<a href="${esc(r.normalizedUrl)}" target="_blank" rel="noopener noreferrer">打开已校验商品链接 ↗</a>`:esc(r.original||'空')}</dd></dl><dl class="kv"><dt>店铺类型</dt><dd>${esc(shopDisplay(r,t.actionId))}</dd>${t.actionId!==OLD_PRICE?`<dt>是否自营</dt><dd>${esc(r.result?.shop||'—')}</dd>`:''}${t.actionId===OLD_PRICE?`<dt>${PRICE_COLUMN}</dt><dd>${r.result?.currentRaw?esc(r.result.currentRaw)+'（单位未核实）':'未取得'}</dd>`:''}<dt>划线价</dt><dd>${esc(r.result?.price||'未核实')}</dd>${r.result?.originalCandidate?`<dt>待核实原价</dt><dd>${esc(r.result.originalCandidate)}（不计入划线价）</dd>`:''}<dt>数据更新时间</dt><dd>${esc(formatTime(rowTime(r)))}${r.manualReview?' · 人工修正':''}</dd><dt>工作表</dt><dd>${esc(t.sheet)} / 第 ${r.rowNumber} 行</dd></dl></div><div class="banner">${esc(displayNote(r.note)||'尚未查询')}</div>${r.result?.rawPrices?`<dl class="kv"><dt>商品名称</dt><dd>${esc(r.result.responseTitle||'未提供')}</dd><dt>店铺名称</dt><dd>${esc(r.result.shopName||'未提供')}</dd>${t.actionId===ACTION?`<dt>分类依据</dt><dd>${r.manualReview?'人工修正':r.result.mappingVersion==='jd-v3-shop-name-20261222'?'按店名中的“旗舰店”和“自营”分别判断':'历史记录，可在下方重新解析'}</dd>`:''}</dl>`:''}<div class="actions" style="margin:16px 0"><button data-action="reparse" data-id="${r.id}" ${!r.manualReview&&['received','unverified'].includes(r.attempts.at(-1)?.phase)&&r.attempts.at(-1)?.reply?.ok&&!r.attempts.at(-1)?.uncertain?'':'disabled'}>本地重新解析已存响应（不收费）</button></div><h3>查询尝试（${r.attempts.length}）</h3>${r.attempts.length?r.attempts.map((a,i)=>`<details><summary>第 ${i+1} 次 · ${esc(a.phase)} ${a.reused?'· 同任务复用':''} · ${esc(formatTime(a.completedAt||a.startedAt))}</summary><dl class="kv" style="margin-top:12px"><dt>requestId</dt><dd class="mono">${esc(a.requestId)}</dd><dt>动作版本</dt><dd class="mono">${esc(a.actionId)}</dd><dt>费用</dt><dd>目录估算 ${esc(a.estimatedCredits)} N币；${typeof a.credits==='number'?'实扣 '+esc(a.credits)+' N币':'实扣未返回，不以估算代替'}</dd><dt>证据相对路径</dt><dd>${esc(a.evidencePath||'无响应证据文件')}</dd></dl></details>`).join(''):'<p class="muted" style="margin-top:12px">没有查询尝试。无效输入保留原因，但不调用接口。</p>'}<div class="actions" style="margin-top:18px"><button data-action="evidence" data-id="${r.id}">↓ 导出此行证据 JSON</button></div></div>`);
+  openModal(`<div class="dialog-head"><h2>第 ${r.rowNumber} 行 · 查询与证据</h2><button class="ghost" data-action="close" aria-label="关闭详情">✕</button></div><div class="dialog-body"><div class="detail-grid"><dl class="kv"><dt>商品</dt><dd>${esc(r.name||'未命名')}</dd><dt>业务编码</dt><dd>${esc(r.code||'—')}</dd><dt>SKU</dt><dd class="mono">${esc(r.sku||'—')}</dd><dt>状态</dt><dd>${resultPill(r)}</dd><dt>原始链接</dt><dd>${r.normalizedUrl?`<a href="${esc(r.normalizedUrl)}" target="_blank" rel="noopener noreferrer">打开已校验商品链接 ↗</a>`:esc(r.original||'空')}</dd></dl><dl class="kv"><dt>店铺类型</dt><dd>${esc(shopDisplay(r,t.actionId))}</dd>${t.actionId!==OLD_PRICE?`<dt>是否自营</dt><dd>${esc(r.result?.shop||'—')}</dd>`:''}${t.actionId===OLD_PRICE?`<dt>${PRICE_COLUMN}</dt><dd>${r.result?.currentRaw?esc(r.result.currentRaw)+'（单位未核实）':'未取得'}</dd>`:''}<dt>划线价</dt><dd>${esc(r.result?.price||'未核实')}</dd>${r.result?.originalCandidate?`<dt>待核实原价</dt><dd>${esc(r.result.originalCandidate)}（不计入划线价）</dd>`:''}<dt>数据更新时间</dt><dd>${esc(formatTime(rowTime(r)))}${r.manualReview?' · 人工修正':''}</dd><dt>工作表</dt><dd>${esc(t.sheet)} / 第 ${r.rowNumber} 行</dd></dl></div><div class="banner">${esc(displayNote(r.note)||'尚未查询')}</div>${r.result?.rawPrices?`<dl class="kv"><dt>商品名称</dt><dd>${esc(r.result.responseTitle||'未提供')}</dd><dt>店铺名称</dt><dd>${esc(r.result.shopName||'未提供')}</dd>${queryable(t)?`<dt>分类依据</dt><dd>${r.manualReview?'人工修正':!r.result.shopName?'未返回店名':[REALTIME,'jd-v3-shop-name-20261222'].includes(r.result.mappingVersion)?'按店名中的“旗舰店”和“自营”分别判断':'历史记录，可在下方重新解析'}</dd>`:''}</dl>`:''}<div class="actions" style="margin:16px 0"><button data-action="reparse" data-id="${r.id}" ${!r.manualReview&&['received','unverified'].includes(r.attempts.at(-1)?.phase)&&r.attempts.at(-1)?.reply?.ok&&!r.attempts.at(-1)?.uncertain?'':'disabled'}>本地重新解析已存响应（不收费）</button></div><h3>查询尝试（${r.attempts.length}）</h3>${r.attempts.length?r.attempts.map((a,i)=>`<details><summary>第 ${i+1} 次 · ${esc(a.phase)} ${a.reused?'· 同任务复用':''} · ${esc(formatTime(a.completedAt||a.startedAt))}</summary><dl class="kv" style="margin-top:12px"><dt>requestId</dt><dd class="mono">${esc(a.requestId)}</dd><dt>动作版本</dt><dd class="mono">${esc(a.actionId)}</dd><dt>费用</dt><dd>目录估算 ${esc(a.estimatedCredits)} N币；${typeof a.credits==='number'?'实扣 '+esc(a.credits)+' N币':'实扣未返回，不以估算代替'}</dd><dt>证据相对路径</dt><dd>${esc(a.evidencePath||'无响应证据文件')}</dd></dl></details>`).join(''):'<p class="muted" style="margin-top:12px">没有查询尝试。无效输入保留原因，但不调用接口。</p>'}<div class="actions" style="margin-top:18px"><button data-action="evidence" data-id="${r.id}">↓ 导出此行证据 JSON</button></div></div>`);
 }
 function download(bytes,name,mime){
   const blob=new Blob([bytes],{type:mime});const url=URL.createObjectURL(blob);
@@ -413,7 +429,7 @@ async function exportResult(){
   download(bytes,safeFilename(task.filename.replace(/\.(xlsx|xls)$/i,'')+'_查价结果_'+task.id+'.xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');render();notify('结果工作簿已生成并请求另存。原始文件未被修改；可点击文件名再次保存。');
 }
 function reportTask(){
-  const t=state.task;const report={schemaVersion:2,reportType:'脱敏技术执行报告，不含原始业务整表',taskId:t.id,createdAt:t.createdAt,updatedAt:t.updatedAt,generatedAt:new Date().toISOString(),actionId:t.actionId||null,updateRule:t.updateRule||null,state:t.state,totalRows:t.rows.length,statusCounts:counts(t.rows),limitations:['按批或单笔原生确认，不自动续跑',t.actionId===ACTION?'店铺类型和自营按店名判断，商品原价供复核':'历史任务按原查询规则记录','结果另存，不覆盖源文件'],attempts:t.rows.flatMap(r=>r.attempts.map(a=>({rowNumber:r.rowNumber,batchId:a.batchId,submitted:a.submitted,runId:a.runId,requestId:a.requestId,actionId:a.actionId||null,phase:a.phase,startedAt:a.startedAt,completedAt:a.completedAt,estimatedCredits:a.estimatedCredits,credits:a.credits,reused:!!a.reused,uncertain:a.uncertain,code:a.code,businessCode:a.reply?.data?.code,businessMessage:typeof a.reply?.data?.message==='string'?a.reply.data.message.slice(0,180):undefined,evidencePath:a.evidencePath}))) };
+  const t=state.task;const report={schemaVersion:2,reportType:'脱敏技术执行报告，不含原始业务整表',taskId:t.id,createdAt:t.createdAt,updatedAt:t.updatedAt,generatedAt:new Date().toISOString(),actionId:queryable(t)&&t.rows.some(r=>r.attempts.some(a=>a.version===REALTIME))?ORIGIN:t.actionId||null,originalActionId:t.actionId,updateRule:t.updateRule||null,state:t.state,totalRows:t.rows.length,statusCounts:counts(t.rows),limitations:['按批或单笔原生确认，不自动续跑',queryable(t)?'实时划线价按商品编号匹配，旧原价候选单列，店铺类型和自营按店名判断':'历史任务按原查询规则记录','结果另存，不覆盖源文件'],attempts:t.rows.flatMap(r=>r.attempts.map(a=>({rowNumber:r.rowNumber,sku:r.sku,version:a.version,batchId:a.batchId,submitted:a.submitted,runId:a.runId,requestId:a.requestId,actionId:a.actionId||null,phase:a.phase,startedAt:a.startedAt,completedAt:a.completedAt,estimatedCredits:a.estimatedCredits,credits:a.credits,reused:!!a.reused,uncertain:a.uncertain,code:a.code,businessCode:a.reply?.data?.code,businessMessage:typeof a.reply?.data?.message==='string'?a.reply.data.message.slice(0,180):undefined,evidencePath:a.evidencePath}))) };
   download(JSON.stringify(redact(report),null,2),t.id+'_执行报告.json','application/json');render();notify('执行报告已生成，仅包含任务元数据、行号与脱敏调用追踪，不包含原始整表。');
 }
 async function onAction(action,id){
@@ -427,13 +443,13 @@ async function onAction(action,id){
   if(action==='saveTask'){const b=$('[data-action="saveTask"]');if(b)b.disabled=true;await saveTask();return;}
   if(action==='open'){await openTask(id);return;}
   if(action==='migrate'){
-    const t=state.task;if(!t||t.actionId===ACTION||state.busy||state.preparing||state.prepared)throw Error('不能在当前状态迁移任务');
+    const t=state.task;if(!t||queryable(t)||state.busy||state.preparing||state.prepared)throw Error('不能在当前状态迁移任务');
     if(t.rows.some(r=>['unknown','running','prepared','collecting'].includes(r.status)))throw Error('原任务有未核实提交，请先核对原始回执，避免重复采集');
     const bytes=fromBase64(await sdk.files.readText(t.sourcePath));if(t!==state.task)return;
     await loadFile(new File([bytes],t.filename));const d=state.draft;Object.assign(d,{sheet:t.sheet,headerRow:t.headerRow,mapping:{...t.mapping,existing:autoMap(d.parsed.matrices[t.sheet][t.headerRow-1]||[],'划线价').existing},policy:t.policy,name:taskTitle(t.name)+' · 新任务',parentTaskId:t.id,updateRule:{...defaultUpdateRule(),...t.updateRule,batchIndex:0,nextDueAt:null}});renderImport();return;
   }
   if(action==='nextRound'){
-    const t=state.task;if(!t?.updateRule||t.actionId!==ACTION||state.busy||state.preparing||state.prepared||!['completed','stopped'].includes(t.state)||t.rows.some(r=>r.status==='unknown'))throw Error('请先结束本轮并核实未知提交。');
+    const t=state.task;if(!t?.updateRule||!queryable(t)||state.busy||state.preparing||state.prepared||!['completed','stopped'].includes(t.state)||t.rows.some(r=>['unknown','collecting'].includes(r.status)))throw Error('请先结束本轮并核实未知提交。');
     const bytes=fromBase64(await sdk.files.readText(t.sourcePath));if(t!==state.task)return;
     await loadFile(new File([bytes],t.filename));Object.assign(state.draft,{sheet:t.sheet,headerRow:t.headerRow,mapping:{...t.mapping},policy:t.policy,name:t.filename+' · 新一轮',updateRule:{...t.updateRule,batchIndex:0,nextDueAt:null}});renderImport();return;
   }
@@ -454,26 +470,28 @@ async function onAction(action,id){
     if(state.busy||state.preparing||state.prepared)throw Error('请先结束当前查询或撤销已准备的意图');
     const r=state.task.rows.find(x=>x.id===id);const a=r?.attempts.at(-1);
     if(r?.manualReview||!a?.reply?.ok||a.uncertain||!['received','unverified'].includes(a.phase))throw Error('最后一次尝试没有可供重新解析的确定响应');
-    const next=normalizeAction((a.resultReply||a.reply).data,r.sku,a.actionId||state.task.actionId||LEGACY_ACTION);a.normalizations||=[];a.normalizations.push({at:new Date().toISOString(),previous:r.result,next});
+    const next=normalizeAction((a.resultReply||a.reply).data,r.sku,a.actionId||state.task.actionId||LEGACY_ACTION,a.version);a.normalizations||=[];a.normalizations.push({at:new Date().toISOString(),previous:r.result,next});
     r.dataUpdatedAt=new Date().toISOString();r.result=next;r.status=next.status;r.note=next.note;a.phase=next.canReuse?'received':'unverified';await persist();closeModal();render();notify('已使用保存的原始响应本地重新解析；未提交接口，未新增收费。');return;
   }
-  if(action==='batchSetup'){if(state.task?.actionId===ACTION&&!state.busy&&!state.preparing&&!state.prepared&&!state.batchPlan)showBatch();return;}
-  if(action==='retrySetup'){if(state.task?.actionId===ACTION&&!state.busy&&!state.preparing&&!state.prepared&&!state.batchPlan)showRetry();return;}
+  if(action==='batchSetup'){if(queryable(state.task)&&!state.busy&&!state.preparing&&!state.prepared&&!state.batchPlan)showBatch();return;}
+  if(action==='retrySetup'){if(queryable(state.task)&&!state.busy&&!state.preparing&&!state.prepared&&!state.batchPlan)showRetry();return;}
   if(action==='applyBatch'){await stageBatch();return;}
   if(action==='runBatch'){runBatch();return;}
   if(action==='start'){await changeTaskState('active');return;}
   if(action==='pause'){await changeTaskState('paused');return;}
   if(action==='stop'){await changeTaskState('stopped');return;}
   if(action==='poll'){
-    const t=state.task,r=currentRow(),a=r?.attempts.at(-1);if(state.busy||state.preparing||state.prepared||!state.pollReady||t?.actionId!==ORIGIN||r?.status!=='collecting'||!a?.runId||a.actionId!==ORIGIN)return;
+    const t=state.task,r=currentRow(),a=r?.attempts.at(-1);if(state.busy||state.preparing||state.prepared||!state.pollReady||!queryable(t)||!canPoll(r))return;
     const requestId=crypto.randomUUID();state.busy=true;
     try{
       const pending=sdk.connectors.runAction({requestId,actionId:POLL,params:{run_id:a.runId}});render();const reply=await pending;
       const log={at:new Date().toISOString(),requestId,runId:a.runId,actionId:POLL,code:reply?.code,credits:reply?.credits};(a.polls||=[]).push(log);
       if(!reply?.ok||reply.requestId!==requestId)throw Error('无法取回结果：'+(reply?.code||'回执不匹配'));
-      const result=normalizeAction(reply.data,r.sku,ORIGIN);if(result.runId&&result.runId!==a.runId)throw Error('运行号不匹配');
+      const result=normalizeAction(reply.data,r.sku,ORIGIN,a.version);
+      if(result.runId&&result.runId!==a.runId)throw Error('运行号不匹配');
+      if(result.status==='review'||(a.uncertain&&!result.canReuse))throw Error('未能核实原商品和结果');
       log.path=`tasks/${t.id}/raw_responses/${requestId}.json`;await sdk.files.writeText(log.path,JSON.stringify(redact({requestId,actionId:POLL,runId:a.runId,sku:r.sku,reply}),null,2));
-      if(result.status==='collecting')r.note='原采集仍在进行，可稍后免费取回。';else {a.resultReply=redact(reply);a.completedAt=log.at;a.phase=result.canReuse?'received':'unverified';r.result=result;r.status=result.status;r.note=result.note;if(t.state!=='stopped'&&!scopedRows(t).some(x=>['collecting','unknown','todo'].includes(x.status)||canRetry(x))){t.state='active';advanceRow(t);}}
+      if(result.status==='collecting')r.note='原采集仍在进行，可稍后免费取回。';else {a.resultReply=redact(reply);a.uncertain=false;r.dataUpdatedAt=log.at;a.completedAt=log.at;a.phase=result.canReuse?'received':'unverified';r.result=result;r.status=result.status;r.note=result.note;if(t.state!=='stopped'&&!scopedRows(t).some(x=>['collecting','unknown','todo'].includes(x.status)||canRetry(x))){t.state='active';advanceRow(t);}}
       notify(r.note);
     }catch(e){r.note=e.message+'；保留原运行号，不重新提交。';notify(r.note,true);}finally{t.updatedAt=new Date().toISOString();try{await persist(t);}finally{state.busy=false;render();}}return;
   }

@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import {ACTION,DETAIL,OUTPUTS,PRICE_OUTPUTS,PRICE_COLUMN,STATUS,formatTime} from './core.js';
 import {rowTime,queryOutcome} from './manual-review.js';
-import {ORIGIN} from './origin.js';
+import {ORIGIN,REALTIME} from './origin.js';
 
 const ORIGIN_OUTPUTS=['划线价','店铺类型','是否自营','数据更新时间','京东商品ID','店铺名称','价格来源','字段映射版本','查询时间','处理状态','异常说明','证据路径','任务编号'];
 export function readWorkbook(buffer) {
@@ -66,7 +66,7 @@ export async function exportWorkbook(task,source) {
     if(r.status==='skipped'||(task.updateRule?.mode==='range'&&(r.rowNumber<task.updateRule.startRow||r.rowNumber>task.updateRule.endRow))||(task.updateRule?.mode==='batch'&&r.status==='todo'&&!r.attempts.length)) continue;
     const a=r.attempts.at(-1);const x=r.manualReview||['success','partial','review'].includes(r.status)?(r.result||{}):{};
     const values={'划线价':x.price?Number(x.price):null,'店铺类型':x.shop||null,'京东商品ID':r.sku||null,'店铺名称':x.shopName||null,'当前价格':x.current?Number(x.current):null,'价格来源':x.source||'无可用价格','接口原价候选':x.originalCandidate?Number(x.originalCandidate):null,'接口价格原值':x.rawPrices?JSON.stringify(x.rawPrices):null,'自营字段原值':x.selfFields?JSON.stringify(x.selfFields):null,'字段映射版本':x.mappingVersion||null,'查询时间':a?.completedAt?formatTime(a.completedAt):null,'处理状态':STATUS[queryOutcome(r)]||STATUS[r.status]||r.status,'异常说明':r.note||null,'证据路径':a?.evidencePath||null,'任务编号':task.id};
-    if(origin){values['是否自营']=x.shop||null;values['数据更新时间']=rowTime(r)?formatTime(rowTime(r)):null;if(r.manualReview)values['店铺类型']=x.shopTypeRaw||null;}
+    if(origin){values['是否自营']=x.shop||null;values['数据更新时间']=rowTime(r)?formatTime(rowTime(r)):null;if(r.manualReview||x.mappingVersion===REALTIME)values['店铺类型']=x.shopTypeRaw||null;}
     if(detail){
       values['店铺类型']=x.shopTypeRaw||null;
       values['是否自营']=x.shop||null;
@@ -80,7 +80,8 @@ export async function exportWorkbook(task,source) {
       if(origin){
         // 仅写确实取得的字段，不用 null / 待核实覆盖原表（包括原公式）。
         if(!r.manualReview&&k==='划线价'&&(!x.price||!['success','partial'].includes(r.status)))continue;
-        if(!r.manualReview&&k==='店铺类型'&&(!['自营','非自营'].includes(x.shop)||!['success','partial'].includes(r.status)))continue;
+        if(!r.manualReview&&values[k]==='待核实'&&usedNames.has(k)&&ws.getRow(r.rowNumber).getCell(locations[k]).value!=null)continue;
+        if(!r.manualReview&&k==='店铺类型'&&x.mappingVersion!==REALTIME&&(!['自营','非自营'].includes(x.shop)||!['success','partial'].includes(r.status)))continue;
         if(!r.manualReview&&k==='价格来源'&&(!x.price||!['success','partial'].includes(r.status)))continue;
         if(values[k]==null)continue;
         // Excel 数字只保证 15 位有效数字，超出时保存原十进制文本。

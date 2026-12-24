@@ -18,6 +18,6 @@ test('准备后取消、拒绝授权都保留原失败；再次选择不包含�
 });
 test('仅勾选的失败项一次派发；成功项更新，未知锁定，未执行保留原状态',async()=>{
   const t=make();t.rows.push(failed(13));const p=prepareBatch(t,t.rows.slice(0,3),110.7,true);let calls=0;
-  const result=await dispatchBatch({runBatch({items}){calls++;assert.deepEqual(items.map(i=>i.params.itemId),['3','11','12']);return {ok:false,submitted:true,code:'failed',failedRequestId:items[1].requestId,results:[{requestId:items[0].requestId,credits:109,data:{code:0,data:{num_iid:'3',orginal_price:'9.90'}}}]};}},p);
-  settleBatch(p,result);assert.equal(calls,1);assert.equal(t.rows[0].result.originalCandidate,'9.90');assert.equal(t.rows[0].attempts[0].requestId,'old-3');assert.equal(t.rows[1].status,'unknown');assert.equal(t.rows[2].status,'failed');assert.deepEqual(t.rows[3],failed(13));assert.deepEqual(retryRows(t).map(r=>r.rowNumber),[12,13]);
+  const result=await dispatchBatch({runBatch({items,actionId}){calls++;assert.equal(actionId,'tools.jd.item_origin_price');assert.deepEqual(items.map(i=>i.params.sku),['3','11','12']);return {ok:false,submitted:true,code:'failed',failedRequestId:items[1].requestId,results:[{requestId:items[0].requestId,credits:109,data:{records:[{sku:'3',price:'9.90'}]}}]};}},p);
+  settleBatch(p,result);assert.equal(calls,1);assert.equal(t.rows[0].result.price,'9.90');assert.equal(t.rows[0].attempts[0].requestId,'old-3');assert.equal(t.rows[1].status,'unknown');assert.equal(t.rows[2].status,'failed');assert.deepEqual(t.rows[3],failed(13));assert.deepEqual(retryRows(t).map(r=>r.rowNumber),[12,13]);
 });

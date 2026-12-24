@@ -1,4 +1,5 @@
-import {DETAIL,normalizeAction,plannedRows,redact} from './core.js';
+import {ORIGIN,REALTIME,priceParams} from './origin.js';
+import {queryable,normalizeAction,plannedRows,redact} from './core.js';
 import {selectBatch} from './range-groups.js';
 import {productUrl,queryOutcome} from './manual-review.js';
 
@@ -11,14 +12,14 @@ export async function batchSupported(connectors){
 
 // 明细显示失败不一定可重采：同一商品存在成功、人工修正或不确定记录时禁止再次付费。
 export function retryRows(task){
-  if(task.actionId!==DETAIL)return [];
+  if(!queryable(task))return [];
   const blocked=new Set(task.rows.filter(r=>r.manualReview||queryOutcome(r)==='success'||
     ['unknown','running','prepared','collecting'].includes(r.status)||
     r.attempts.some(a=>a.uncertain||['unknown','inflight','collecting','prepared'].includes(a.phase))).map(r=>r.sku));
   return plannedRows(task.rows,task.updateRule).filter(r=>{
     if(blocked.has(r.sku)||queryOutcome(r)!=='failed'||!productUrl(r))return false;
     const last=r.attempts.findLast(a=>!['not_run','abandoned'].includes(a.phase));
-    if(!last||last.actionId!==DETAIL||last.itemId!==r.sku||
+    if(!last||![task.actionId,ORIGIN].includes(last.actionId)||last.itemId!==r.sku||
       !(['received','unverified'].includes(last.phase)&&last.reply?.ok||last.phase==='rejected'&&last.submitted===false))return false;
     blocked.add(r.sku);return true;
   });
@@ -28,10 +29,10 @@ export function prepareBatch(task,rows,unit,retry=false){
   const candidates=retry?retryRows(task):selectBatch(task,plannedRows(task.rows,task.updateRule),null).rows;
   const allowed=new Set(candidates.map(r=>retry?r:r.sku));
   const scope=new Set(plannedRows(task.rows,task.updateRule));
-  if(task.actionId!==DETAIL||!Number.isFinite(unit)||unit<0||!rows.length||rows.length>30||
+  if(!queryable(task)||!Number.isFinite(unit)||unit<0||!rows.length||rows.length>30||
     rows.some(r=>!scope.has(r)||(!retry&&r.status!=='todo')||r.manualReview||typeof r.sku!=='string'||!/^\d{1,25}$/.test(r.sku)||!allowed.delete(retry?r:r.sku)))throw Error('清单有变，请重新选择待查商品。');
   const batchId=crypto.randomUUID(),startedAt=new Date().toISOString();
-  const entries=rows.map(row=>({row,attempt:{batchId,requestId:crypto.randomUUID(),actionId:DETAIL,itemId:row.sku,
+  const entries=rows.map(row=>({row,attempt:{batchId,requestId:crypto.randomUUID(),actionId:ORIGIN,version:REALTIME,itemId:row.sku,
     phase:'prepared',previousStatus:row.status,previousNote:row.note,startedAt,estimatedCredits:unit,uncertain:false,retry}}));
   for(const {row,attempt} of entries){row.attempts.push(attempt);row.status='prepared';row.note='等待整批授权';}
   return {task,entries,preparedAt:Date.now(),unit,retry};
@@ -49,11 +50,11 @@ export function dispatchBatch(connectors,plan){
   const {task,entries}=plan;
   if(Date.now()-plan.preparedAt>120000)throw Error('清单已超过两分钟，请关闭后重新准备。');
   const scope=new Set(plannedRows(task.rows,task.updateRule));
-  if(task.actionId!==DETAIL||!entries.length||entries.length>30||entries.some(({row,attempt:a})=>
-    !scope.has(row)||row.status!=='prepared'||row.attempts.at(-1)!==a||a.phase!=='prepared'||a.itemId!==row.sku||a.actionId!==DETAIL))throw Error('清单状态已改变，不能提交。');
-  const items=entries.map(({attempt:a})=>({requestId:a.requestId,params:{itemId:a.itemId}}));
+  if(!queryable(task)||!entries.length||entries.length>30||entries.some(({row,attempt:a})=>
+    !scope.has(row)||row.status!=='prepared'||row.attempts.at(-1)!==a||a.phase!=='prepared'||a.itemId!==row.sku||a.actionId!==ORIGIN||a.version!==REALTIME))throw Error('清单状态已改变，不能提交。');
+  const items=entries.map(({attempt:a})=>({requestId:a.requestId,params:priceParams(a.itemId)}));
   for(const {row,attempt:a} of entries){row.status='running';row.note='等待整批确认或响应';a.phase='inflight';a.uncertain=true;}
-  try{return Promise.resolve(connectors.runBatch({actionId:DETAIL,items})).catch(()=>null);}catch{return Promise.resolve(null);}
+  try{return Promise.resolve(connectors.runBatch({actionId:ORIGIN,items})).catch(()=>null);}catch{return Promise.resolve(null);}
 }
 
 const reasons={cancelled:'已取消整批授权',insufficient_balance:'余额不足',rate_limited:'小时额度不足或请求过于频繁，请稍后再试',context_changed:'登录或连接状态变化',permission_denied:'连接器权限异常',login_required:'请登录原账号',busy:'连接器正在使用中',action_unavailable:'目录价格或接口发生变化，请刷新',response_too_large:'整批回执超过大小限制',duplicate_request:'请求号重复，请核对原记录',invalid_request:'清单参数不符合要求'};
@@ -73,9 +74,11 @@ export function settleBatch(plan,reply){
     if(valid(result,i)){
       a.reply=redact({...result,ok:true});a.submitted=true;
       if(Number.isFinite(result.credits)&&result.credits>=0)a.credits=result.credits;
-      try{row.result=normalizeAction(result.data,row.sku,DETAIL);}catch{row.result={status:'failed',note:'无法解析回执，请核对原记录'};}
+      try{row.result=normalizeAction(result.data,row.sku,a.actionId,a.version);}catch{row.result={status:'failed',note:'无法解析回执，请核对原记录'};}
       row.status=row.result.status;row.note=row.result.note;row.dataUpdatedAt=at;
-      a.phase=row.result.canReuse?'received':'unverified';received++;continue;
+      if(row.status==='collecting'){a.phase='collecting';a.runId=row.result.runId;}
+      else a.phase=row.result.canReuse?'received':'unverified';
+      received++;continue;
     }
     a.code=reply?.code||'invalid_response';
     if(none||(stopped&&i>results.length)){

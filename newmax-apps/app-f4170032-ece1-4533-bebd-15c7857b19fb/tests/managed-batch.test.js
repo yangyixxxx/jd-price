@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DETAIL,recoverTask} from '../src/core.js';
+import {recoverTask} from '../src/core.js';
+import {ORIGIN} from '../src/origin.js';
 import {batchSupported,prepareBatch,dispatchBatch,discardBatch,settleBatch,lookupReceipt} from '../src/managed-batch.js';
 import {selectBatch} from '../src/range-groups.js';
-const task=(n=10)=>({id:'t',headerRow:1,actionId:DETAIL,state:'paused',rows:Array.from({length:n},(_,i)=>({id:'r'+i,rowNumber:i+2,status:'todo',sku:String(10000+i),attempts:[],note:''}))});
+const task=(n=10)=>({id:'t',headerRow:1,actionId:ORIGIN,state:'paused',rows:Array.from({length:n},(_,i)=>({id:'r'+i,rowNumber:i+2,status:'todo',sku:String(10000+i),attempts:[],note:''}))});
 const make=t=>prepareBatch(t,t.rows,110.7);
-const receipt=({attempt:a})=>({requestId:a.requestId,credits:109,data:{code:0,data:{num_iid:a.itemId,orginal_price:'15.90',seller_info:{shop_name:'自营旗舰店'}}}});
+const receipt=({attempt:a})=>({requestId:a.requestId,credits:109,data:{records:[{sku:a.itemId,price:'15.90',currency:'CNY',shopName:'自营旗舰店'}]}});
 test('缺主进程能力、旧版、拒绝或上限不匹配均不得假定支持',async()=>{
   const c={runBatch(){},getBatchCapabilities:async()=>({version:'managed-batch-v1',maxItems:30})};
   assert.equal(await batchSupported(c),true);
@@ -15,10 +16,10 @@ test('十条只调用一次，参数不含费用，拒绝重复派发，保存�
   const t=task(),p=make(t),calls=[];
   const c={runBatch(input){calls.push(input);return {ok:true,results:p.entries.map(receipt)};}};
   const promise=dispatchBatch(c,p);assert.equal(calls.length,1);assert.throws(()=>dispatchBatch(c,p));
-  assert.deepEqual(calls,[{actionId:DETAIL,items:t.rows.map(r=>({requestId:r.attempts[0].requestId,params:{itemId:r.sku}}))}]);
+  assert.deepEqual(calls,[{actionId:ORIGIN,items:t.rows.map(r=>({requestId:r.attempts[0].requestId,params:{sku:r.sku,max_records:1}}))}]);
   assert.equal(new Set(calls[0].items.map(x=>x.requestId)).size,10);
   const stats=settleBatch(p,await promise);assert.equal(stats.received,10);
-  for(const r of t.rows){assert.equal(r.attempts[0].credits,109);assert.equal(r.result.originalCandidate,'15.90');assert.equal(r.result.shop,'自营');}
+  for(const r of t.rows){assert.equal(r.attempts[0].credits,109);assert.equal(r.result.price,'15.90');assert.equal(r.result.shop,'自营');}
 });
 test('取消、限额且明确未提交，恢复待查；准备后关闭不留下请求',()=>{
   for(const code of ['cancelled','rate_limited']){const t=task(),p=make(t);settleBatch(p,{ok:false,code,submitted:false});assert.ok(t.rows.every(r=>r.status==='todo'&&r.attempts[0].submitted===false));}
@@ -29,7 +30,7 @@ test('账号变化、桥接异常或重载不得重发，核对本机运行号�
     const t=task(),p=make(t);await dispatchBatch({runBatch:()=>reply},p);
     assert.ok(recoverTask(structuredClone(t)).rows.every(r=>r.status==='unknown'));
     settleBatch(p,reply);assert.equal(selectBatch(t,t.rows,null).rows.length,0);
-    const a=t.rows[0].attempts[0];await lookupReceipt({getRunReceipt:({requestId})=>({ok:true,receipt:{requestId,actionId:DETAIL,run_id:'run_123'}})},a);assert.equal(a.runId,'run_123');assert.ok(a.uncertain);
+    const a=t.rows[0].attempts[0];await lookupReceipt({getRunReceipt:({requestId})=>({ok:true,receipt:{requestId,actionId:ORIGIN,run_id:'run_123'}})},a);assert.equal(a.runId,'run_123');assert.ok(a.uncertain);
   }
 });
 test('中途停止保留成功前缀，不确定项隔离，未执行尾部仍待查',()=>{

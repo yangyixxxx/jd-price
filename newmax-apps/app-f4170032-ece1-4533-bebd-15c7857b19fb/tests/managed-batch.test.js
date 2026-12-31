@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recoverTask} from '../src/core.js';
 import {ORIGIN} from '../src/origin.js';
-import {batchSupported,prepareBatch,dispatchBatch,discardBatch,settleBatch,lookupReceipt} from '../src/managed-batch.js';
+import {batchCapacity,prepareBatch,dispatchBatch,discardBatch,settleBatch,lookupReceipt} from '../src/managed-batch.js';
 import {selectBatch} from '../src/range-groups.js';
 const task=(n=10)=>({id:'t',headerRow:1,actionId:ORIGIN,state:'paused',rows:Array.from({length:n},(_,i)=>({id:'r'+i,rowNumber:i+2,status:'todo',sku:String(10000+i),attempts:[],note:''}))});
 const make=t=>prepareBatch(t,t.rows,110.7);
 const receipt=({attempt:a})=>({requestId:a.requestId,credits:109,data:{records:[{sku:a.itemId,price:'15.90',currency:'CNY',shopName:'自营旗舰店'}]}});
-test('缺主进程能力、旧版、拒绝或上限不匹配均不得假定支持',async()=>{
+test('缺主进程能力、旧版、拒绝或上限无效均不得假定支持',async()=>{
   const c={runBatch(){},getBatchCapabilities:async()=>({version:'managed-batch-v1',maxItems:30})};
-  assert.equal(await batchSupported(c),true);
-  for(const b of [{}, {...c,getBatchCapabilities:()=>null},{...c,getBatchCapabilities:()=>{throw Error()}},{...c,getBatchCapabilities:()=>({version:'managed-batch-v1',maxItems:50})}])assert.equal(await batchSupported(b),false);
+  assert.equal((await batchCapacity(c)).maxItems,30);
+  for(const b of [{}, {...c,getBatchCapabilities:()=>null},{...c,getBatchCapabilities:()=>{throw Error()}},{...c,getBatchCapabilities:()=>({version:'managed-batch-v1',maxItems:0})}])assert.equal(await batchCapacity(b),null);
 });
 test('十条只调用一次，参数不含费用，拒绝重复派发，保存各行真实费用与原价',async()=>{
   const t=task(),p=make(t),calls=[];
@@ -42,6 +42,21 @@ test('重复回执、不匹配及缺项不串行、不计为免费',()=>{
   const t=task(3),p=make(t),r=receipt(p.entries[0]);settleBatch(p,{ok:true,results:[r,r]});assert.ok(t.rows.every(r=>r.status==='unknown'&&r.attempts[0].credits===undefined));
 });
 test('超限、计划外、重复 SKU、选择变化均拒绝',()=>{
-  assert.throws(()=>make(task(31)));const t=task(2);t.updateRule={mode:'range',startRow:3,endRow:3};assert.throws(()=>make(t));delete t.updateRule;
+  assert.throws(()=>make(task(5001)));const t=task(2);t.updateRule={mode:'range',startRow:3,endRow:3};assert.throws(()=>make(t));delete t.updateRule;
   t.rows[0].sku=t.rows[1].sku;assert.throws(()=>make(t));const p=prepareBatch(t,[t.rows[0]],110.7);t.rows[0].sku='33';assert.throws(()=>dispatchBatch({},p));
+});
+
+test('读取宿主容量，5000 条一次派发，旧宿主及字节超限时阻止派发',async()=>{
+  const get=async(maxItems,maxInputBytes)=>batchCapacity({runBatch(){},getBatchCapabilities:()=>({version:'managed-batch-v1',maxItems,maxInputBytes})});
+  assert.equal((await get(50)).maxItems,50);
+  const t=task(5000),cap=await get(5000,4194304);
+  const legacy=await get(30);
+  assert.throws(()=>prepareBatch(t,t.rows,1,false,legacy));
+  const p=prepareBatch(t,t.rows,1,false,cap);
+  const calls=[];
+  await dispatchBatch({runBatch(input){calls.push(input);return null;}},p);
+  assert.equal(calls.length,1);assert.equal(calls[0].items.length,5000);
+  const small=task(50),tiny=await get(50,512);
+  assert.throws(()=>prepareBatch(small,small.rows,1,false,tiny));
+  assert.ok(small.rows.every(r=>r.status==='todo'&&!r.attempts.length));
 });

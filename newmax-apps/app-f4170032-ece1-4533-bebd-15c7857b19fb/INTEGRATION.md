@@ -29,7 +29,7 @@
 ## 接入入口
 应用使用 `window.newmaxApp.connectors.getActionDetail / runAction`，非对话工具、非逆向网关。声明 `connectors.managed` 权限及 `connectors` 依赖。启动/准备时必须通过主进程 `host-capabilities-v1` 检查，再读取真实动作参数和费用。缺少/未知/禁用均阻断，不使用 AI、RPA、OCR 或浏览器采集兜底。
 
-固定动作：`tools.jd.justoneapi.x.jd-get-item-detail-v3`；唯一必填参数 `itemId:string`。2026-11-05 目录估算 110.7 N币/次；按目录说明业务 code 0 成功收费。目录估算不是固定合同价或任务总预算。每次执行均需新点击和宿主原生确认，不可循环绕过确认。30 执行意图/小时；没有京东有限批量授权 API。X 专用批量 API 不适用本项目。
+固定动作：`tools.jd.justoneapi.x.jd-get-item-detail-v3`；唯一必填参数 `itemId:string`。2026-11-05 目录估算 110.7 N币/次；按目录说明业务 code 0 成功收费。目录估算不是固定合同价或任务总预算。每次执行均需新点击和宿主原生确认，不可循环绕过确认。该限制仅适用于旧宿主。当前实时查价使用通用 runBatch，按宿主声明的容量一次确认，客户端不设小时采集额度。X 专用批量 API 不适用本项目。
 
 ## 首次应用内真实联调（该阶段仅 1 次）
 - 用户批准最多一次 SKU `2919299` 样例，未切换版本、未重试、未查询健康链接。

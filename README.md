@@ -19,10 +19,10 @@
 
 - [浏览应用源码 / Browse source](newmax-apps/app-f4170032-ece1-4533-bebd-15c7857b19fb/)
 - [应用原始文档 / App documentation](newmax-apps/app-f4170032-ece1-4533-bebd-15c7857b19fb/README.md)
-- 版本 / Version: 0\.0\.3
+- 版本 / Version: 0\.0\.4
 - NewMax runtime: ^1\.0\.0
 - 权限 / Permissions: data\.kv, files\.appData, connectors\.managed
-- [本次发布 / Release](https://github.com/yangyixxxx/jd-price/releases/tag/app-26065a21-bc9d-4b29-a733-180d99dd981e)
+- [本次发布 / Release](https://github.com/yangyixxxx/jd-price/releases/tag/app-423066bf-fd6c-48ac-a1a5-de03d2e713b3)
 
 ## 安装 / Install
 
@@ -32,7 +32,7 @@
 4. 检查来源与权限后，点击「信任并安装」。 / Review the publisher and permissions, then choose Trust and install.
 
 ```text
-NEWMAX-APP:1:yangyixxxx/jd-price/app-26065a21-bc9d-4b29-a733-180d99dd981e:cfd16562221765af7dde94f4b1044099b79d33d35bf27c7ee6cfa678bc38e732
+NEWMAX-APP:1:yangyixxxx/jd-price/app-423066bf-fd6c-48ac-a1a5-de03d2e713b3:275e3cbe85c7c28bd78ee8175533e24c0c25a73dc357d90ea68c261598d0ab81
 ```
 
 无需 GitHub 登录；安装后需手动打开应用。口令对应此版本，旧口令不会自动升级。

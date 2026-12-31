@@ -21,3 +21,11 @@ test('仅勾选的失败项一次派发；成功项更新，未知锁定，未�
   const result=await dispatchBatch({runBatch({items,actionId}){calls++;assert.equal(actionId,'tools.jd.item_origin_price');assert.deepEqual(items.map(i=>i.params.sku),['3','11','12']);return {ok:false,submitted:true,code:'failed',failedRequestId:items[1].requestId,results:[{requestId:items[0].requestId,credits:109,data:{records:[{sku:'3',price:'9.90'}]}}]};}},p);
   settleBatch(p,result);assert.equal(calls,1);assert.equal(t.rows[0].result.price,'9.90');assert.equal(t.rows[0].attempts[0].requestId,'old-3');assert.equal(t.rows[1].status,'unknown');assert.equal(t.rows[2].status,'failed');assert.deepEqual(t.rows[3],failed(13));assert.deepEqual(retryRows(t).map(r=>r.rowNumber),[12,13]);
 });
+
+test('重采超过三十行仍遵守宿主容量，只提交一次',async()=>{
+  const t={actionId:DETAIL,rows:Array.from({length:100},(_,i)=>failed(i+1))};
+  assert.throws(()=>prepareBatch(t,t.rows,1,true,{maxItems:99,maxInputBytes:65536}));
+  const p=prepareBatch(t,t.rows,1,true,{maxItems:100,maxInputBytes:65536}),calls=[];
+  await dispatchBatch({runBatch:input=>calls.push(input)},p);
+  assert.equal(calls.length,1);assert.equal(calls[0].items.length,100);
+});
